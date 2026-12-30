@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">VoiceType Direct Typing</string>
+    <string name="accessibility_service_description">
+        Allows VoiceType\'s floating Extension Flow Button to type transcribed speech directly into the currently focused text box. All audio stays offline on your device.
+    </string>
+</resources>
