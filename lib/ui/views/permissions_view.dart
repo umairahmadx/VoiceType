@@ -1,13 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/app_state.dart';
-import '../models/language_pack.dart';
-import '../platform/overlay_bridge.dart';
+import '../../domain/app_states.dart';
+import '../view_models/navigation_vm.dart';
+import '../view_models/permissions_vm.dart';
+import '../view_models/providers.dart';
 
-class PermissionsScreen extends StatelessWidget {
-  const PermissionsScreen({super.key, required this.controller});
-
-  final AppController controller;
+class PermissionsView extends ConsumerWidget {
+  const PermissionsView({super.key});
 
   static const _items = [
     _PermissionMeta(
@@ -34,7 +34,7 @@ class PermissionsScreen extends StatelessWidget {
       title: 'Accessibility Direct Typing',
       androidPermission: 'BIND_ACCESSIBILITY_SERVICE',
       description:
-          'Inserts your recognized text straight into the currently focused text box (with paste fallback).',
+          'Inserts only new word deltas directly into the focused editable field (never password fields).',
       requiredForCore: true,
     ),
     _PermissionMeta(
@@ -49,19 +49,21 @@ class PermissionsScreen extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final perms = controller.permissions;
-    final isAndroid = OverlayBridge.supportsSystemOverlay;
+    final perms = ref.watch(permissionsVmProvider);
+    final supportsOverlay =
+        ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Permissions'),
         actions: [
-          if (!isAndroid)
+          if (!supportsOverlay)
             TextButton.icon(
-              onPressed: controller.grantAllDemoPermissions,
+              onPressed: () =>
+                  ref.read(permissionsVmProvider.notifier).grantAllDemo(),
               icon: const Icon(Icons.done_all_rounded, size: 18),
               label: const Text('Allow All (Demo)'),
             ),
@@ -100,9 +102,9 @@ class PermissionsScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              isAndroid
-                                  ? 'VoiceType never logs screen contents or uploads audio. Grant the permissions below to enable the floating Extension Flow Button.'
-                                  : 'Running on Web/Desktop preview. Native system-wide overlays run on Android (iOS requires a Custom Keyboard Extension). You can simulate granting permissions and open the full Studio.',
+                              supportsOverlay
+                                  ? 'VoiceType refreshes permissions automatically when you return from Settings. Audio never leaves your phone.'
+                                  : 'Running on Web/Desktop preview. Native system-wide overlays run on Android (iOS requires a Custom Keyboard Extension).',
                               style: textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                                 height: 1.4,
@@ -146,7 +148,8 @@ class PermissionsScreen extends StatelessWidget {
                   _PermissionCard(
                     meta: item,
                     granted: perms.isGranted(item.key),
-                    onGrant: () => controller.requestPermission(item.key),
+                    onGrant: () =>
+                        ref.read(permissionsVmProvider.notifier).request(item.key),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -154,7 +157,9 @@ class PermissionsScreen extends StatelessWidget {
                 SizedBox(
                   height: 54,
                   child: FilledButton.icon(
-                    onPressed: controller.completePermissions,
+                    onPressed: () => ref
+                        .read(appStageVmProvider.notifier)
+                        .completePermissions(),
                     icon: const Icon(Icons.arrow_forward_rounded),
                     label: Text(
                       perms.allCoreGranted
@@ -170,7 +175,8 @@ class PermissionsScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton(
-                    onPressed: controller.reopenOnboarding,
+                    onPressed: () =>
+                        ref.read(appStageVmProvider.notifier).openOnboarding(),
                     child: const Text('Back to Onboarding'),
                   ),
                 ),

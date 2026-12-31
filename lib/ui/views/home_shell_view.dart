@@ -1,70 +1,66 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/app_state.dart';
+import '../../domain/app_states.dart';
+import '../view_models/dictation_vm.dart';
+import '../view_models/navigation_vm.dart';
+import '../view_models/overlay_vm.dart';
 import '../widgets/floating_bubble_simulator.dart';
-import 'languages_screen.dart';
-import 'settings_screen.dart';
-import 'test_lab_screen.dart';
+import 'languages_view.dart';
+import 'settings_view.dart';
+import 'test_lab_view.dart';
 
-class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.controller});
+class HomeShellView extends ConsumerWidget {
+  const HomeShellView({super.key});
 
-  final AppController controller;
+  static const _screens = [
+    TestLabView(),
+    LanguagesView(),
+    SettingsView(),
+  ];
+
+  static const _titles = [
+    'VoiceType Lab',
+    'Languages & Packs',
+    'Flow Button & Settings',
+  ];
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(selectedTabVmProvider);
+    final overlayMode = ref.watch(overlayVmProvider.select((s) => s.mode));
+    // Keep DictationViewModel alive across all Studio tabs so native overlay
+    // tap events always reach the dictation coordinator.
+    ref.watch(dictationVmProvider.select((s) => s.isListening));
 
-class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = widget.controller;
     final wide = MediaQuery.sizeOf(context).width >= 760;
-
-    final screens = [
-      TestLabScreen(
-        controller: c,
-        onOpenLanguages: () => setState(() => _index = 1),
-      ),
-      LanguagesScreen(
-        controller: c,
-        onLanguageSelected: () => setState(() => _index = 0),
-      ),
-      SettingsScreen(controller: c),
-    ];
-
-    const titles = [
-      'VoiceType Lab',
-      'Languages & Packs',
-      'Flow Button & Settings',
-    ];
 
     return Stack(
       children: [
         Scaffold(
           appBar: AppBar(
             title: Text(
-              titles[_index],
+              _titles[index],
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             actions: [
               IconButton(
-                tooltip: c.showInAppBubbleSimulator
+                tooltip: overlayMode == OverlayMode.simulator
                     ? 'Hide floating button preview'
                     : 'Show floating button preview',
-                onPressed: () =>
-                    c.setInAppBubbleSimulator(!c.showInAppBubbleSimulator),
+                onPressed: () => ref
+                    .read(overlayVmProvider.notifier)
+                    .setSimulatorVisible(overlayMode != OverlayMode.simulator),
                 icon: Icon(
-                  c.showInAppBubbleSimulator
+                  overlayMode == OverlayMode.simulator
                       ? Icons.bubble_chart_rounded
                       : Icons.bubble_chart_outlined,
                 ),
               ),
               IconButton(
                 tooltip: 'Permissions checklist',
-                onPressed: c.reopenPermissions,
+                onPressed: () =>
+                    ref.read(appStageVmProvider.notifier).openPermissions(),
                 icon: const Icon(Icons.shield_outlined),
               ),
             ],
@@ -73,8 +69,9 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               if (wide)
                 NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  selectedIndex: index,
+                  onDestinationSelected: (i) =>
+                      ref.read(selectedTabVmProvider.notifier).select(i),
                   labelType: NavigationRailLabelType.all,
                   destinations: const [
                     NavigationRailDestination(
@@ -94,16 +91,17 @@ class _HomeShellState extends State<HomeShell> {
                     ),
                   ],
                 ),
-              Expanded(
-                child: IndexedStack(index: _index, children: screens),
+              const Expanded(
+                child: _ActiveTabBody(),
               ),
             ],
           ),
           bottomNavigationBar: wide
               ? null
               : NavigationBar(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  selectedIndex: index,
+                  onDestinationSelected: (i) =>
+                      ref.read(selectedTabVmProvider.notifier).select(i),
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(Icons.mic_none_rounded),
@@ -123,8 +121,21 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
         ),
-        FloatingBubbleSimulator(controller: c),
+        const FloatingBubbleSimulator(),
       ],
+    );
+  }
+}
+
+class _ActiveTabBody extends ConsumerWidget {
+  const _ActiveTabBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(selectedTabVmProvider);
+    return IndexedStack(
+      index: index,
+      children: HomeShellView._screens,
     );
   }
 }

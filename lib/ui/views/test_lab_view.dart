@@ -1,28 +1,38 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/tinyasr_catalog.dart';
-import '../models/app_state.dart';
+import '../../domain/app_states.dart';
+import '../../domain/tinyasr_catalog.dart';
+import '../view_models/dictation_vm.dart';
+import '../view_models/navigation_vm.dart';
+import '../view_models/overlay_vm.dart';
+import '../view_models/packs_vm.dart';
+import '../view_models/providers.dart';
+import '../view_models/settings_vm.dart';
 import '../widgets/waveform_visualizer.dart';
 
-class TestLabScreen extends StatefulWidget {
-  const TestLabScreen({
-    super.key,
-    required this.controller,
-    required this.onOpenLanguages,
-  });
-
-  final AppController controller;
-  final VoidCallback onOpenLanguages;
+class TestLabView extends ConsumerStatefulWidget {
+  const TestLabView({super.key});
 
   @override
-  State<TestLabScreen> createState() => _TestLabScreenState();
+  ConsumerState<TestLabView> createState() => _TestLabViewState();
 }
 
-class _TestLabScreenState extends State<TestLabScreen> {
-  final TextEditingController _mockFieldController = TextEditingController();
-  final TextEditingController _contextController = TextEditingController();
-  String _lastSyncedInjection = '';
+class _TestLabViewState extends ConsumerState<TestLabView> {
+  late final TextEditingController _mockFieldController;
+  late final TextEditingController _contextController;
+
+  @override
+  void initState() {
+    super.initState();
+    _mockFieldController = TextEditingController(
+      text: ref.read(dictationVmProvider).injectedPreviewText,
+    );
+    _contextController = TextEditingController(
+      text: ref.read(settingsVmProvider).engine.contextBiasing,
+    );
+  }
 
   @override
   void dispose() {
@@ -31,25 +41,31 @@ class _TestLabScreenState extends State<TestLabScreen> {
     super.dispose();
   }
 
-  void _syncInjectedText(String value) {
-    if (value != _lastSyncedInjection) {
-      _lastSyncedInjection = value;
-      _mockFieldController.text = value;
-      _mockFieldController.selection = TextSelection.fromPosition(
-        TextPosition(offset: value.length),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
-    final lang = c.activeLanguage;
-    final pack = c.activePack;
+    // Sync TextEditingController ONLY inside ref.listen — NEVER inside build().
+    ref.listen<String>(
+      dictationVmProvider.select((s) => s.injectedPreviewText),
+      (prev, next) {
+        if (_mockFieldController.text != next) {
+          _mockFieldController.value = TextEditingValue(
+            text: next,
+            selection: TextSelection.collapsed(offset: next.length),
+          );
+        }
+      },
+    );
+
+    final dictation = ref.watch(dictationVmProvider);
+    final packs = ref.watch(packsVmProvider);
+    final settings = ref.watch(settingsVmProvider);
+    final overlay = ref.watch(overlayVmProvider);
+    final runtime = ref.watch(speechRuntimeProvider);
+
+    final lang = TinyAsrCatalog.languageByCode(packs.activeLanguageCode);
+    final pack = TinyAsrCatalog.packById(lang.packId);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-
-    _syncInjectedText(c.lastInjectedPreview);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
@@ -60,7 +76,20 @@ class _TestLabScreenState extends State<TestLabScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Runtime status pill
+                if (dictation.errorMessage != null) ...[
+                  MaterialBanner(
+                    content: Text(dictation.errorMessage!),
+                    leading: Icon(Icons.error_outline, color: scheme.error),
+                    actions: [
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(dictationVmProvider.notifier).clearError(),
+                        child: const Text('Dismiss'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -68,8 +97,8 @@ class _TestLabScreenState extends State<TestLabScreen> {
                   children: [
                     _StatusBadge(
                       icon: Icons.offline_pin_rounded,
-                      label: c.runtime.runtimeLabel,
-                      color: c.runtime.isNativeLoaded
+                      label: runtime.runtimeLabel,
+                      color: runtime.isNativeLinked
                           ? scheme.primary
                           : scheme.tertiary,
                     ),
@@ -79,19 +108,17 @@ class _TestLabScreenState extends State<TestLabScreen> {
                           '${pack.sizeMiB.toStringAsFixed(1)} MiB · ${pack.id}',
                       color: scheme.secondary,
                     ),
-                    if (c.autoDetectLanguage)
+                    if (settings.engine.autoDetectLanguage)
                       _StatusBadge(
                         icon: Icons.auto_awesome_rounded,
-                        label: c.lastDetectedLanguage != null
-                            ? 'tinylid: ${c.lastDetectedLanguage} (${((c.lastDetectedConfidence ?? 0) * 100).round()}%)'
+                        label: dictation.detectedLanguageCode != null
+                            ? 'tinylid: ${dictation.detectedLanguageCode} (${((dictation.detectedConfidence ?? 0) * 100).round()}%)'
                             : 'tinylid auto-detect ON',
                         color: const Color(0xFF7C3AED),
                       ),
                   ],
                 ),
                 const SizedBox(height: 16),
-
-                // Active language selector card
                 Card(
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
@@ -100,7 +127,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                     side: BorderSide(color: scheme.outlineVariant),
                   ),
                   child: ListTile(
-                    onTap: widget.onOpenLanguages,
+                    onTap: () => ref.read(selectedTabVmProvider.notifier).select(1),
                     leading: CircleAvatar(
                       backgroundColor: scheme.primaryContainer,
                       child: Text(
@@ -125,18 +152,16 @@ class _TestLabScreenState extends State<TestLabScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Hero Voice Dictation Studio Card
                 Card(
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(24),
                     side: BorderSide(
-                      color: c.isListening
+                      color: dictation.isListening
                           ? const Color(0xFFE11D48).withValues(alpha: 0.55)
                           : scheme.outlineVariant,
-                      width: c.isListening ? 1.5 : 1,
+                      width: dictation.isListening ? 1.5 : 1,
                     ),
                   ),
                   child: Padding(
@@ -146,7 +171,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                         Row(
                           children: [
                             Text(
-                              c.isListening
+                              dictation.isListening
                                   ? 'Streaming 2-Pass Decode...'
                                   : 'Voice Test Studio',
                               style: textTheme.titleMedium?.copyWith(
@@ -154,7 +179,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                               ),
                             ),
                             const Spacer(),
-                            if (c.lastEouEvent != null)
+                            if (dictation.lastEouEvent != null)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
@@ -165,7 +190,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  'EOU ${(c.lastEouEvent!.probability * 100).round()}%',
+                                  'EOU ${(dictation.lastEouEvent!.probability * 100).round()}%',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -177,26 +202,27 @@ class _TestLabScreenState extends State<TestLabScreen> {
                         ),
                         const SizedBox(height: 14),
                         WaveformVisualizer(
-                          level: c.audioLevel,
-                          isActive: c.isListening,
+                          level: dictation.audioLevel,
+                          isActive: dictation.isListening,
                           barCount: 28,
                           height: 48,
-                          color: c.isListening
+                          color: dictation.isListening
                               ? const Color(0xFFE11D48)
                               : scheme.primary,
                         ),
                         const SizedBox(height: 16),
-                        // Big pulsing mic button
                         GestureDetector(
-                          onTap: () => c.toggleDictation(injectIntoPreview: true),
+                          onTap: () => ref
+                              .read(dictationVmProvider.notifier)
+                              .toggle(injectIntoTarget: true),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 220),
-                            width: c.isListening ? 92 : 84,
-                            height: c.isListening ? 92 : 84,
+                            width: dictation.isListening ? 92 : 84,
+                            height: dictation.isListening ? 92 : 84,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               gradient: LinearGradient(
-                                colors: c.isListening
+                                colors: dictation.isListening
                                     ? [
                                         const Color(0xFFE11D48),
                                         const Color(0xFFBE123C),
@@ -207,17 +233,17 @@ class _TestLabScreenState extends State<TestLabScreen> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: (c.isListening
+                                  color: (dictation.isListening
                                           ? const Color(0xFFE11D48)
                                           : scheme.primary)
                                       .withValues(alpha: 0.35),
-                                  blurRadius: c.isListening ? 28 : 16,
-                                  spreadRadius: c.isListening ? 4 : 0,
+                                  blurRadius: dictation.isListening ? 28 : 16,
+                                  spreadRadius: dictation.isListening ? 4 : 0,
                                 ),
                               ],
                             ),
                             child: Icon(
-                              c.isListening
+                              dictation.isListening
                                   ? Icons.stop_rounded
                                   : Icons.mic_rounded,
                               size: 40,
@@ -227,8 +253,8 @@ class _TestLabScreenState extends State<TestLabScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          c.isListening
-                              ? 'Tap to stop (beam=${c.beamWidth})'
+                          dictation.isListening
+                              ? 'Tap to stop (beam=${settings.engine.beamWidth})'
                               : 'Tap to speak & test ${lang.name}',
                           style: textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
@@ -236,7 +262,6 @@ class _TestLabScreenState extends State<TestLabScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        // Sample phrase preview
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
@@ -271,8 +296,6 @@ class _TestLabScreenState extends State<TestLabScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Transcript card (commit + partial + word timestamps)
                 Card(
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
@@ -294,11 +317,11 @@ class _TestLabScreenState extends State<TestLabScreen> {
                               ),
                             ),
                             const Spacer(),
-                            if (c.lastSessionDurationMs != null)
+                            if (dictation.lastSessionDurationMs != null)
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: Text(
-                                  '${(c.lastSessionDurationMs! / 1000).toStringAsFixed(2)}s',
+                                  '${(dictation.lastSessionDurationMs! / 1000).toStringAsFixed(2)}s',
                                   style: textTheme.labelSmall?.copyWith(
                                     color: scheme.primary,
                                     fontWeight: FontWeight.w700,
@@ -308,12 +331,15 @@ class _TestLabScreenState extends State<TestLabScreen> {
                             IconButton(
                               visualDensity: VisualDensity.compact,
                               tooltip: 'Copy transcript',
-                              onPressed: c.committedText.isEmpty
+                              onPressed: dictation.committedText.isEmpty
                                   ? null
-                                  : () {
-                                      Clipboard.setData(
-                                        ClipboardData(text: c.committedText),
+                                  : () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(
+                                          text: dictation.committedText,
+                                        ),
                                       );
+                                      if (!context.mounted) return;
                                       ScaffoldMessenger.of(context)
                                           .showSnackBar(
                                         const SnackBar(
@@ -326,10 +352,12 @@ class _TestLabScreenState extends State<TestLabScreen> {
                             IconButton(
                               visualDensity: VisualDensity.compact,
                               tooltip: 'Clear transcript',
-                              onPressed: c.committedWords.isEmpty &&
-                                      c.partialWords.isEmpty
+                              onPressed: dictation.committedWords.isEmpty &&
+                                      dictation.partialWords.isEmpty
                                   ? null
-                                  : c.clearTranscript,
+                                  : () => ref
+                                      .read(dictationVmProvider.notifier)
+                                      .clearTranscript(),
                               icon: const Icon(
                                 Icons.delete_outline_rounded,
                                 size: 18,
@@ -346,7 +374,8 @@ class _TestLabScreenState extends State<TestLabScreen> {
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: scheme.outlineVariant),
                           ),
-                          child: c.committedText.isEmpty && c.partialText.isEmpty
+                          child: dictation.committedText.isEmpty &&
+                                  dictation.partialText.isEmpty
                               ? Text(
                                   'Tap the mic button above or launch the floating Extension Flow Button to watch streaming partial & committed text appear here with punctuation and timestamps.',
                                   style: textTheme.bodyMedium?.copyWith(
@@ -364,11 +393,10 @@ class _TestLabScreenState extends State<TestLabScreen> {
                                         color: scheme.onSurface,
                                       ),
                                       children: [
-                                        TextSpan(text: c.committedText),
-                                        if (c.partialText.isNotEmpty)
+                                        TextSpan(text: dictation.committedText),
+                                        if (dictation.partialText.isNotEmpty)
                                           TextSpan(
-                                            text:
-                                                ' ${c.partialText}',
+                                            text: dictation.partialText,
                                             style: TextStyle(
                                               color: scheme.primary,
                                               fontStyle: FontStyle.italic,
@@ -379,7 +407,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                                   ),
                                 ),
                         ),
-                        if (c.committedWords.isNotEmpty) ...[
+                        if (dictation.committedWords.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Text(
                             'Word Timestamps (TinyASR JSON)',
@@ -393,7 +421,7 @@ class _TestLabScreenState extends State<TestLabScreen> {
                             spacing: 6,
                             runSpacing: 6,
                             children: [
-                              for (final w in c.committedWords
+                              for (final w in dictation.committedWords
                                   .where((w) => w.text.trim().isNotEmpty))
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -420,8 +448,6 @@ class _TestLabScreenState extends State<TestLabScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Target app input box for testing the floating bubble injection
                 Card(
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
@@ -451,14 +477,16 @@ class _TestLabScreenState extends State<TestLabScreen> {
                               ),
                             ),
                             Switch(
-                              value: c.showInAppBubbleSimulator,
-                              onChanged: c.setInAppBubbleSimulator,
+                              value: overlay.mode == OverlayMode.simulator,
+                              onChanged: (v) => ref
+                                  .read(overlayVmProvider.notifier)
+                                  .setSimulatorVisible(v),
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Toggle the floating bubble on, drag it to either screen edge, tap it, and watch it type right into this box.',
+                          'Toggle the floating bubble on, drag it to either screen edge, tap it, and watch incremental word deltas type cleanly into this box.',
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -470,6 +498,9 @@ class _TestLabScreenState extends State<TestLabScreen> {
                           textDirection: lang.isRtl
                               ? TextDirection.rtl
                               : TextDirection.ltr,
+                          onChanged: (value) => ref
+                              .read(dictationVmProvider.notifier)
+                              .setInjectedPreviewManually(value),
                           decoration: InputDecoration(
                             hintText:
                                 'Transcribed text from the floating button types here...',
@@ -479,10 +510,9 @@ class _TestLabScreenState extends State<TestLabScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                             suffixIcon: IconButton(
-                              onPressed: () {
-                                _mockFieldController.clear();
-                                c.clearInjectedPreview();
-                              },
+                              onPressed: () => ref
+                                  .read(dictationVmProvider.notifier)
+                                  .clearInjectedPreview(),
                               icon: const Icon(Icons.clear_rounded),
                             ),
                           ),
@@ -490,11 +520,14 @@ class _TestLabScreenState extends State<TestLabScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _contextController,
-                          onChanged: c.setContextBiasing,
+                          onChanged: (v) => ref
+                              .read(settingsVmProvider.notifier)
+                              .setContextBiasing(v),
                           decoration: InputDecoration(
                             labelText:
                                 'Context Biasing (tinyasr_session_set_context)',
-                            hintText: 'e.g. VoiceType, TinyASR, Kubernetes, Karachi',
+                            hintText:
+                                'e.g. VoiceType, TinyASR, Kubernetes, Karachi',
                             prefixIcon: const Icon(Icons.tune_rounded),
                             filled: true,
                             fillColor: scheme.surface,
@@ -509,19 +542,25 @@ class _TestLabScreenState extends State<TestLabScreen> {
                           runSpacing: 6,
                           children: [
                             FilterChip(
-                              selected: c.autoDetectLanguage,
-                              onSelected: c.setAutoDetectLanguage,
+                              selected: settings.engine.autoDetectLanguage,
+                              onSelected: (v) => ref
+                                  .read(settingsVmProvider.notifier)
+                                  .setAutoDetectLanguage(v),
                               label: const Text('Auto-detect (tinylid)'),
                             ),
                             FilterChip(
-                              selected: c.useTinyPar,
-                              onSelected: c.setUseTinyPar,
+                              selected: settings.engine.useTinyPar,
+                              onSelected: (v) => ref
+                                  .read(settingsVmProvider.notifier)
+                                  .setUseTinyPar(v),
                               label: const Text('Paragraphs (tinypar)'),
                             ),
                             FilterChip(
-                              selected: c.beamWidth == 4,
-                              onSelected: (v) => c.setBeamWidth(v ? 4 : 1),
-                              label: Text('Beam ${c.beamWidth}'),
+                              selected: settings.engine.beamWidth == 4,
+                              onSelected: (v) => ref
+                                  .read(settingsVmProvider.notifier)
+                                  .setBeamWidth(v ? 4 : 1),
+                              label: Text('Beam ${settings.engine.beamWidth}'),
                             ),
                           ],
                         ),

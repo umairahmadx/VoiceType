@@ -1,24 +1,22 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/tinyasr_catalog.dart';
-import '../models/app_state.dart';
-import '../models/language_pack.dart';
+import '../../domain/app_states.dart';
+import '../../domain/language_pack.dart';
+import '../../domain/tinyasr_catalog.dart';
+import '../view_models/navigation_vm.dart';
+import '../view_models/packs_vm.dart';
 
-class LanguagesScreen extends StatefulWidget {
-  const LanguagesScreen({
-    super.key,
-    required this.controller,
-    required this.onLanguageSelected,
-  });
-
-  final AppController controller;
-  final VoidCallback onLanguageSelected;
+class LanguagesView extends ConsumerStatefulWidget {
+  const LanguagesView({super.key});
 
   @override
-  State<LanguagesScreen> createState() => _LanguagesScreenState();
+  ConsumerState<LanguagesView> createState() => _LanguagesViewState();
 }
 
-class _LanguagesScreenState extends State<LanguagesScreen> {
+class _LanguagesViewState extends ConsumerState<LanguagesView> {
   String _query = '';
   LanguageRegion _region = LanguageRegion.all;
   bool _onlyInstalled = false;
@@ -26,12 +24,13 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
+    final packsState = ref.watch(packsVmProvider);
+    final packsNotifier = ref.read(packsVmProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     final filteredPacks = TinyAsrCatalog.packs.where((pack) {
-      if (_onlyInstalled && !c.isPackInstalled(pack.id)) return false;
+      if (_onlyInstalled && !packsState.isInstalled(pack.id)) return false;
       final q = _query.trim().toLowerCase();
       return pack.languages.any((lang) {
         if (_onlyRtl && !lang.isRtl) return false;
@@ -55,7 +54,6 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Summary bar
                 Card(
                   elevation: 0,
                   color: scheme.primaryContainer.withValues(alpha: 0.45),
@@ -84,7 +82,7 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Pack sizes: ${TinyAsrCatalog.minPackSizeMiB.toStringAsFixed(1)}–${TinyAsrCatalog.maxPackSizeMiB.toStringAsFixed(1)} MiB · Installed: ${c.totalInstalledMiB.toStringAsFixed(1)} MiB total (incl. VAD)',
+                              'Pack sizes: ${TinyAsrCatalog.minPackSizeMiB.toStringAsFixed(1)}–${TinyAsrCatalog.maxPackSizeMiB.toStringAsFixed(1)} MiB · Installed: ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MiB (Dio HTTP)',
                               style: textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -98,7 +96,7 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
                             color: scheme.primary,
                           ),
                           label: Text(
-                            '${c.installedPackIds.length} ready offline',
+                            '${packsState.installedPackIds.length} ready offline',
                           ),
                         ),
                       ],
@@ -163,13 +161,17 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
                   for (final pack in filteredPacks) ...[
                     _PackCard(
                       pack: pack,
-                      controller: c,
+                      packsState: packsState,
                       query: _query,
                       region: _region,
                       onlyRtl: _onlyRtl,
+                      onDownload: () =>
+                          unawaited(packsNotifier.downloadPack(pack.id)),
+                      onCancel: () => packsNotifier.cancelDownload(pack.id),
+                      onRemove: () => packsNotifier.removePack(pack.id),
                       onSelectLanguage: (code) {
-                        c.selectLanguage(code);
-                        widget.onLanguageSelected();
+                        packsNotifier.selectLanguage(code);
+                        ref.read(selectedTabVmProvider.notifier).select(0);
                       },
                     ),
                     const SizedBox(height: 12),
@@ -186,26 +188,33 @@ class _LanguagesScreenState extends State<LanguagesScreen> {
 class _PackCard extends StatelessWidget {
   const _PackCard({
     required this.pack,
-    required this.controller,
+    required this.packsState,
     required this.query,
     required this.region,
     required this.onlyRtl,
+    required this.onDownload,
+    required this.onCancel,
+    required this.onRemove,
     required this.onSelectLanguage,
   });
 
   final LanguagePack pack;
-  final AppController controller;
+  final PacksState packsState;
   final String query;
   final LanguageRegion region;
   final bool onlyRtl;
+  final VoidCallback onDownload;
+  final VoidCallback onCancel;
+  final VoidCallback onRemove;
   final ValueChanged<String> onSelectLanguage;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final installed = controller.isPackInstalled(pack.id);
-    final progress = controller.downloadProgress[pack.id];
+    final installed = packsState.isInstalled(pack.id);
+    final progress = packsState.downloadProgress[pack.id];
+    final error = packsState.downloadErrors[pack.id];
 
     final visibleLanguages = pack.languages.where((lang) {
       if (onlyRtl && !lang.isRtl) return false;
@@ -265,9 +274,20 @@ class _PackCard extends StatelessWidget {
                   ),
                 ),
                 if (progress != null)
-                  SizedBox(
-                    width: 88,
-                    child: LinearProgressIndicator(value: progress),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 72,
+                        child: LinearProgressIndicator(value: progress),
+                      ),
+                      IconButton(
+                        tooltip: 'Cancel download',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onCancel,
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                    ],
                   )
                 else if (installed)
                   Row(
@@ -282,11 +302,11 @@ class _PackCard extends StatelessWidget {
                           color: scheme.primary,
                         ),
                       ),
-                      if (pack.id != 'en-ru-uk')
+                      if (!pack.isPreloaded)
                         IconButton(
                           tooltip: 'Remove pack',
                           visualDensity: VisualDensity.compact,
-                          onPressed: () => controller.removePack(pack.id),
+                          onPressed: onRemove,
                           icon: const Icon(
                             Icons.delete_outline_rounded,
                             size: 18,
@@ -296,17 +316,24 @@ class _PackCard extends StatelessWidget {
                   )
                 else
                   FilledButton.tonalIcon(
-                    onPressed: () => controller.startPackDownload(pack.id),
+                    onPressed: onDownload,
                     icon: const Icon(Icons.download_rounded, size: 16),
                     label: Text('${pack.sizeMiB.toStringAsFixed(0)} MiB'),
                   ),
               ],
             ),
+            if (error != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                error,
+                style: textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ],
             const Divider(height: 18),
             for (final lang in visibleLanguages)
               _LanguageRow(
                 lang: lang,
-                isActive: controller.activeLanguageCode == lang.code,
+                isActive: packsState.activeLanguageCode == lang.code,
                 onTap: () => onSelectLanguage(lang.code),
               ),
           ],

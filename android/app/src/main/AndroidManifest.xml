@@ -3,11 +3,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Floating Extension Flow Button above other apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Foreground microphone service (Android 14+) -->
+    <!-- Foreground service permissions (Android 14+ specialUse while idle, microphone while recording) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Optional: only used when downloading 30-38 MiB language packs from Hugging Face -->
+    <!-- Used when downloading 30-38 MiB language packs from Hugging Face via Dio -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -37,9 +38,13 @@
             android:name=".FloatingMicService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Draggable floating voice-typing button displayed over other apps while idle; promotes to microphone type strictly during active dictation." />
+        </service>
 
-        <!-- Direct typing into focused input fields in any app -->
+        <!-- Direct delta typing into focused editable fields in any app -->
         <service
             android:name=".VoiceTypeAccessibilityService"
             android:exported="false"

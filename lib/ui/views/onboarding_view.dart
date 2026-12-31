@@ -1,17 +1,18 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/app_state.dart';
+import '../view_models/navigation_vm.dart';
 
-class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.controller});
-
-  final AppController controller;
+class OnboardingView extends ConsumerStatefulWidget {
+  const OnboardingView({super.key});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingView> createState() => _OnboardingViewState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingViewState extends ConsumerState<OnboardingView> {
   final PageController _pageController = PageController();
   int _pageIndex = 0;
 
@@ -35,7 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       badge: '37 Modular Packs · 75+ Languages',
       title: 'Speak in Every\nLanguage You Love',
       subtitle:
-          'Download only the language packs you need — including Hindi, Urdu, Arabic, English, Spanish, Japanese, Chinese, and more. Optional 4 MiB tinylid auto-detects spoken language.',
+          'Download only the packs you need via resilient Dio HTTP downloads with cancel/retry support — including Hindi, Urdu, Arabic, English, Spanish, Japanese, Chinese, and more.',
       stats: [
         ('5.0%', 'AR FLEURS WER'),
         ('10.4%', 'HI FLEURS WER'),
@@ -48,7 +49,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       badge: 'Extension Flow Button',
       title: 'Tap Anywhere.\nSpeak. It Types.',
       subtitle:
-          'Enable the floating bubble on Android to dictate directly into any chat, email, or note app via AccessibilityService — with automatic punctuation, capitalization, and timestamps.',
+          'Enable the floating bubble on Android to dictate directly into any chat, email, or note app via AccessibilityService — using incremental delta injection so text never duplicates.',
       stats: [
         ('2-Pass', 'live + beam=4'),
         ('Silero', 'built-in VAD'),
@@ -65,12 +66,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _nextOrFinish() {
     if (_pageIndex < _slides.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+      unawaited(
+        _pageController.nextPage(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        ),
       );
     } else {
-      widget.controller.completeOnboarding();
+      ref.read(appStageVmProvider.notifier).completeOnboarding();
     }
   }
 
@@ -120,7 +123,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       const Spacer(),
                       TextButton(
-                        onPressed: widget.controller.completeOnboarding,
+                        onPressed: () => ref
+                            .read(appStageVmProvider.notifier)
+                            .completeOnboarding(),
                         child: const Text('Skip'),
                       ),
                     ],

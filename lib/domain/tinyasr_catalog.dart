@@ -1,4 +1,4 @@
-import '../models/language_pack.dart';
+import 'language_pack.dart';
 
 /// Official TinyASR modular pack catalog sourced from `dkaraush/tinyasr` README
 /// and `TelegramMessenger/TinyASR` model card (December 2026, Apache-2.0).
@@ -195,6 +195,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'zh-Hans',
+          usesSpaces: false,
           name: 'Chinese (Simplified)',
           nativeName: '简体中文',
           packId: 'zh',
@@ -210,6 +211,7 @@ class TinyAsrCatalog {
         ),
         SupportedLanguage(
           code: 'zh-Hant',
+          usesSpaces: false,
           name: 'Chinese (Traditional)',
           nativeName: '繁體中文',
           packId: 'zh',
@@ -356,6 +358,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'ja',
+          usesSpaces: false,
           name: 'Japanese (Kanji + Kana)',
           nativeName: '日本語',
           packId: 'ja',
@@ -371,6 +374,7 @@ class TinyAsrCatalog {
         ),
         SupportedLanguage(
           code: 'ja-Hira',
+          usesSpaces: false,
           name: 'Japanese (Hiragana)',
           nativeName: 'にほんご（ひらがな）',
           packId: 'ja',
@@ -380,6 +384,7 @@ class TinyAsrCatalog {
         ),
         SupportedLanguage(
           code: 'ja-Kana',
+          usesSpaces: false,
           name: 'Japanese (Katakana)',
           nativeName: 'ニホンゴ（カタカナ）',
           packId: 'ja',
@@ -499,6 +504,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'yue',
+          usesSpaces: false,
           name: 'Cantonese',
           nativeName: '廣東話',
           packId: 'yue',
@@ -660,6 +666,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'th',
+          usesSpaces: false,
           name: 'Thai',
           nativeName: 'ไทย',
           packId: 'th-lo',
@@ -674,6 +681,7 @@ class TinyAsrCatalog {
         ),
         SupportedLanguage(
           code: 'lo',
+          usesSpaces: false,
           name: 'Lao',
           nativeName: 'ລາວ',
           packId: 'th-lo',
@@ -711,6 +719,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'my',
+          usesSpaces: false,
           name: 'Burmese',
           nativeName: 'မြန်မာ',
           packId: 'my',
@@ -956,6 +965,7 @@ class TinyAsrCatalog {
       languages: [
         SupportedLanguage(
           code: 'km',
+          usesSpaces: false,
           name: 'Khmer',
           nativeName: 'ខ្មែរ',
           packId: 'km',
@@ -1396,20 +1406,44 @@ class TinyAsrCatalog {
     ),
   ];
 
-  static final List<SupportedLanguage> allLanguages = [
+  static final List<SupportedLanguage> allLanguages = List.unmodifiable([
     for (final pack in packs) ...pack.languages,
-  ];
+  ]);
+
+  static final Map<String, LanguagePack> _packsById = {
+    for (final pack in packs) pack.id: pack,
+  };
+
+  static final Map<String, SupportedLanguage> _languagesByCode = {
+    for (final lang in allLanguages) lang.code.toLowerCase(): lang,
+  };
+
+  static Set<String> get preloadedPackIds => {
+        for (final pack in packs)
+          if (pack.isPreloaded) pack.id,
+      };
+
+  static String get defaultLanguageCode => packs
+      .firstWhere((p) => p.isPreloaded, orElse: () => packs.first)
+      .languages
+      .first
+      .code;
+
+  static LanguagePack? packByIdOrNull(String id) => _packsById[id];
 
   static LanguagePack packById(String id) {
-    return packs.firstWhere((p) => p.id == id);
+    final pack = _packsById[id];
+    if (pack == null) {
+      throw ArgumentError.value(id, 'id', 'Unknown TinyASR pack ID');
+    }
+    return pack;
   }
 
-  static SupportedLanguage languageByCode(String code) {
-    return allLanguages.firstWhere(
-      (l) => l.code.toLowerCase() == code.toLowerCase(),
-      orElse: () => allLanguages.first,
-    );
-  }
+  static SupportedLanguage? languageByCodeOrNull(String code) =>
+      _languagesByCode[code.toLowerCase()];
+
+  static SupportedLanguage languageByCode(String code) =>
+      _languagesByCode[code.toLowerCase()] ?? allLanguages.first;
 
   static double get minPackSizeMiB =>
       packs.map((p) => p.sizeMiB).reduce((a, b) => a < b ? a : b);

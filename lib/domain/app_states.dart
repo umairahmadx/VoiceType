@@ -1,0 +1,314 @@
+import 'language_pack.dart';
+
+enum AppStage {
+  onboarding,
+  permissions,
+  studio,
+}
+
+enum AppThemePreference {
+  system,
+  light,
+  dark,
+}
+
+enum PermissionKey {
+  microphone,
+  overlay,
+  accessibility,
+  notifications,
+}
+
+class PermissionStatusState {
+  const PermissionStatusState({
+    this.microphone = false,
+    this.overlay = false,
+    this.accessibility = false,
+    this.notifications = false,
+  });
+
+  final bool microphone;
+  final bool overlay;
+  final bool accessibility;
+  final bool notifications;
+
+  bool isGranted(PermissionKey key) {
+    return switch (key) {
+      PermissionKey.microphone => microphone,
+      PermissionKey.overlay => overlay,
+      PermissionKey.accessibility => accessibility,
+      PermissionKey.notifications => notifications,
+    };
+  }
+
+  int get grantedCount =>
+      (microphone ? 1 : 0) +
+      (overlay ? 1 : 0) +
+      (accessibility ? 1 : 0) +
+      (notifications ? 1 : 0);
+
+  bool get allCoreGranted => microphone && overlay && accessibility;
+
+  PermissionStatusState copyWith({
+    bool? microphone,
+    bool? overlay,
+    bool? accessibility,
+    bool? notifications,
+  }) {
+    return PermissionStatusState(
+      microphone: microphone ?? this.microphone,
+      overlay: overlay ?? this.overlay,
+      accessibility: accessibility ?? this.accessibility,
+      notifications: notifications ?? this.notifications,
+    );
+  }
+}
+
+/// Single source of truth for floating Extension Flow Button state.
+enum OverlayMode {
+  off,
+  systemOverlay,
+  simulator,
+}
+
+class OverlayConfig {
+  const OverlayConfig({
+    this.sizeDp = 58,
+    this.opacity = 0.94,
+    this.snapToEdge = true,
+    this.autoPasteFallback = true,
+  });
+
+  final double sizeDp;
+  final double opacity;
+  final bool snapToEdge;
+  final bool autoPasteFallback;
+
+  OverlayConfig copyWith({
+    double? sizeDp,
+    double? opacity,
+    bool? snapToEdge,
+    bool? autoPasteFallback,
+  }) {
+    return OverlayConfig(
+      sizeDp: (sizeDp ?? this.sizeDp).clamp(46, 76),
+      opacity: (opacity ?? this.opacity).clamp(0.55, 1.0),
+      snapToEdge: snapToEdge ?? this.snapToEdge,
+      autoPasteFallback: autoPasteFallback ?? this.autoPasteFallback,
+    );
+  }
+}
+
+class OverlayStateModel {
+  const OverlayStateModel({
+    this.mode = OverlayMode.off,
+    this.isTransitioning = false,
+    this.errorMessage,
+  });
+
+  final OverlayMode mode;
+  final bool isTransitioning;
+  final String? errorMessage;
+
+  bool get isActive => mode != OverlayMode.off;
+
+  OverlayStateModel copyWith({
+    OverlayMode? mode,
+    bool? isTransitioning,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return OverlayStateModel(
+      mode: mode ?? this.mode,
+      isTransitioning: isTransitioning ?? this.isTransitioning,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+class EngineSettings {
+  const EngineSettings({
+    this.autoDetectLanguage = false,
+    this.useTinyPar = true,
+    this.lowCpuMode = false,
+    this.beamWidth = 4,
+    this.cpuThreads = 2,
+    this.contextBiasing = '',
+  });
+
+  final bool autoDetectLanguage;
+  final bool useTinyPar;
+  final bool lowCpuMode;
+  final int beamWidth;
+  final int cpuThreads;
+  final String contextBiasing;
+
+  EngineSettings copyWith({
+    bool? autoDetectLanguage,
+    bool? useTinyPar,
+    bool? lowCpuMode,
+    int? beamWidth,
+    int? cpuThreads,
+    String? contextBiasing,
+  }) {
+    return EngineSettings(
+      autoDetectLanguage: autoDetectLanguage ?? this.autoDetectLanguage,
+      useTinyPar: useTinyPar ?? this.useTinyPar,
+      lowCpuMode: lowCpuMode ?? this.lowCpuMode,
+      beamWidth: beamWidth == 1 ? 1 : 4,
+      cpuThreads: (cpuThreads ?? this.cpuThreads).clamp(1, 4),
+      contextBiasing: contextBiasing ?? this.contextBiasing,
+    );
+  }
+}
+
+class AppSettings {
+  const AppSettings({
+    this.themePreference = AppThemePreference.system,
+    this.engine = const EngineSettings(),
+    this.overlay = const OverlayConfig(),
+  });
+
+  final AppThemePreference themePreference;
+  final EngineSettings engine;
+  final OverlayConfig overlay;
+
+  AppSettings copyWith({
+    AppThemePreference? themePreference,
+    EngineSettings? engine,
+    OverlayConfig? overlay,
+  }) {
+    return AppSettings(
+      themePreference: themePreference ?? this.themePreference,
+      engine: engine ?? this.engine,
+      overlay: overlay ?? this.overlay,
+    );
+  }
+}
+
+class PacksState {
+  const PacksState({
+    required this.installedPackIds,
+    this.downloadProgress = const {},
+    this.downloadErrors = const {},
+    this.activeLanguageCode = 'en',
+  });
+
+  final Set<String> installedPackIds;
+  final Map<String, double> downloadProgress;
+  final Map<String, String> downloadErrors;
+  final String activeLanguageCode;
+
+  bool isInstalled(String packId) => installedPackIds.contains(packId);
+  bool isDownloading(String packId) => downloadProgress.containsKey(packId);
+
+  PacksState copyWith({
+    Set<String>? installedPackIds,
+    Map<String, double>? downloadProgress,
+    Map<String, String>? downloadErrors,
+    String? activeLanguageCode,
+  }) {
+    return PacksState(
+      installedPackIds: installedPackIds ?? this.installedPackIds,
+      downloadProgress: downloadProgress ?? this.downloadProgress,
+      downloadErrors: downloadErrors ?? this.downloadErrors,
+      activeLanguageCode: activeLanguageCode ?? this.activeLanguageCode,
+    );
+  }
+}
+
+class DictationState {
+  const DictationState({
+    this.isListening = false,
+    this.audioLevel = 0.0,
+    this.committedWords = const [],
+    this.partialWords = const [],
+    this.committedText = '',
+    this.partialText = '',
+    this.lastEouEvent,
+    this.detectedLanguageCode,
+    this.detectedConfidence,
+    this.lastSessionDurationMs,
+    this.injectedPreviewText = '',
+    this.errorMessage,
+  });
+
+  final bool isListening;
+  final double audioLevel;
+  final List<WordTimestamp> committedWords;
+  final List<WordTimestamp> partialWords;
+  final String committedText;
+  final String partialText;
+  final TinyAsrEouEvent? lastEouEvent;
+  final String? detectedLanguageCode;
+  final double? detectedConfidence;
+  final int? lastSessionDurationMs;
+  final String injectedPreviewText;
+  final String? errorMessage;
+
+  DictationState copyWith({
+    bool? isListening,
+    double? audioLevel,
+    List<WordTimestamp>? committedWords,
+    List<WordTimestamp>? partialWords,
+    String? committedText,
+    String? partialText,
+    TinyAsrEouEvent? lastEouEvent,
+    bool clearEou = false,
+    String? detectedLanguageCode,
+    double? detectedConfidence,
+    bool clearDetection = false,
+    int? lastSessionDurationMs,
+    bool clearDuration = false,
+    String? injectedPreviewText,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return DictationState(
+      isListening: isListening ?? this.isListening,
+      audioLevel: audioLevel ?? this.audioLevel,
+      committedWords: committedWords ?? this.committedWords,
+      partialWords: partialWords ?? this.partialWords,
+      committedText: committedText ?? this.committedText,
+      partialText: partialText ?? this.partialText,
+      lastEouEvent: clearEou ? null : (lastEouEvent ?? this.lastEouEvent),
+      detectedLanguageCode: clearDetection
+          ? null
+          : (detectedLanguageCode ?? this.detectedLanguageCode),
+      detectedConfidence: clearDetection
+          ? null
+          : (detectedConfidence ?? this.detectedConfidence),
+      lastSessionDurationMs: clearDuration
+          ? null
+          : (lastSessionDurationMs ?? this.lastSessionDurationMs),
+      injectedPreviewText: injectedPreviewText ?? this.injectedPreviewText,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+class DictationUpdate {
+  const DictationUpdate({
+    required this.events,
+    required this.audioLevel,
+    this.detectedLanguageCode,
+    this.detectedConfidence,
+  });
+
+  final List<TinyAsrEvent> events;
+  final double audioLevel;
+  final String? detectedLanguageCode;
+  final double? detectedConfidence;
+}
+
+class OverlayPlatformEvent {
+  const OverlayPlatformEvent({
+    required this.type,
+    this.languageCode,
+    this.message,
+  });
+
+  final String type; // 'start' | 'stop' | 'error' | 'hidden'
+  final String? languageCode;
+  final String? message;
+}

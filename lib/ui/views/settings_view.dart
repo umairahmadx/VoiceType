@@ -1,16 +1,25 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/app_state.dart';
-import '../platform/overlay_bridge.dart';
+import '../../domain/app_states.dart';
+import '../view_models/navigation_vm.dart';
+import '../view_models/overlay_vm.dart';
+import '../view_models/permissions_vm.dart';
+import '../view_models/providers.dart';
+import '../view_models/settings_vm.dart';
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.controller});
-
-  final AppController controller;
+class SettingsView extends ConsumerWidget {
+  const SettingsView({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final c = controller;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsVmProvider);
+    final overlay = ref.watch(overlayVmProvider);
+    final perms = ref.watch(permissionsVmProvider);
+    final supportsOverlay =
+        ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -23,8 +32,7 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Floating Extension Flow Button section
-                _SectionHeader(
+                const _SectionHeader(
                   icon: Icons.bubble_chart_rounded,
                   title: 'Floating Extension Flow Button',
                 ),
@@ -43,13 +51,51 @@ class SettingsScreen extends StatelessWidget {
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
-                          OverlayBridge.supportsSystemOverlay
-                              ? 'Starts ForegroundService + SYSTEM_ALERT_WINDOW overlay'
-                              : 'Launches the draggable in-app simulator bubble',
+                          overlay.mode == OverlayMode.systemOverlay
+                              ? 'Active: Android system overlay'
+                              : overlay.mode == OverlayMode.simulator
+                                  ? 'Active: In-app preview simulator'
+                                  : supportsOverlay
+                                      ? 'Starts ForegroundService + SYSTEM_ALERT_WINDOW overlay'
+                                      : 'Launches the draggable in-app simulator bubble',
                         ),
-                        value: c.floatingButtonEnabled || c.showInAppBubbleSimulator,
-                        onChanged: (v) => c.setFloatingButtonEnabled(v),
+                        value: overlay.isActive,
+                        onChanged: overlay.isTransitioning
+                            ? null
+                            : (v) => unawaited(
+                                  ref
+                                      .read(overlayVmProvider.notifier)
+                                      .setEnabled(v),
+                                ),
                       ),
+                      if (overlay.errorMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 16,
+                                color: scheme.error,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  overlay.errorMessage!,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: scheme.error,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(overlayVmProvider.notifier)
+                                    .clearError(),
+                                child: const Text('OK'),
+                              ),
+                            ],
+                          ),
+                        ),
                       const Divider(height: 1),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -57,16 +103,18 @@ class SettingsScreen extends StatelessWidget {
                           children: [
                             const Text('Bubble Size'),
                             const Spacer(),
-                            Text('${c.bubbleSizeDp.round()} dp'),
+                            Text('${settings.overlay.sizeDp.round()} dp'),
                           ],
                         ),
                       ),
                       Slider(
-                        value: c.bubbleSizeDp,
+                        value: settings.overlay.sizeDp,
                         min: 46,
                         max: 76,
                         divisions: 15,
-                        onChanged: c.setBubbleSize,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setBubbleSize(v),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -74,37 +122,41 @@ class SettingsScreen extends StatelessWidget {
                           children: [
                             const Text('Opacity'),
                             const Spacer(),
-                            Text('${(c.bubbleOpacity * 100).round()}%'),
+                            Text('${(settings.overlay.opacity * 100).round()}%'),
                           ],
                         ),
                       ),
                       Slider(
-                        value: c.bubbleOpacity,
+                        value: settings.overlay.opacity,
                         min: 0.55,
                         max: 1.0,
                         divisions: 9,
-                        onChanged: c.setBubbleOpacity,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setBubbleOpacity(v),
                       ),
                       SwitchListTile(
                         title: const Text('Snap to screen edge'),
-                        value: c.bubbleSnapToEdge,
-                        onChanged: c.setBubbleSnapToEdge,
+                        value: settings.overlay.snapToEdge,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setBubbleSnapToEdge(v),
                       ),
                       SwitchListTile(
                         title: const Text('Clipboard paste fallback'),
                         subtitle: const Text(
-                          'Falls back to ACTION_PASTE if an app blocks ACTION_SET_TEXT',
+                          'Saves & restores clipboard if an app blocks ACTION_SET_TEXT',
                         ),
-                        value: c.autoPasteFallback,
-                        onChanged: c.setAutoPasteFallback,
+                        value: settings.overlay.autoPasteFallback,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setAutoPasteFallback(v),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 18),
-
-                // TinyASR Engine Tuning
-                _SectionHeader(
+                const _SectionHeader(
                   icon: Icons.memory_rounded,
                   title: 'TinyASR Engine (C API v10)',
                 ),
@@ -122,8 +174,10 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: const Text(
                           'Adds ~4 MiB Whisper-tiny 4-bit LID gated by Silero VAD',
                         ),
-                        value: c.autoDetectLanguage,
-                        onChanged: c.setAutoDetectLanguage,
+                        value: settings.engine.autoDetectLanguage,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setAutoDetectLanguage(v),
                       ),
                       const Divider(height: 1),
                       SwitchListTile(
@@ -131,8 +185,10 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: const Text(
                           'Adds ~700 KB formatter for transcripts >300 chars',
                         ),
-                        value: c.useTinyPar,
-                        onChanged: c.setUseTinyPar,
+                        value: settings.engine.useTinyPar,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setUseTinyPar(v),
                       ),
                       const Divider(height: 1),
                       SwitchListTile(
@@ -140,8 +196,10 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: const Text(
                           'Reduces background decoding load on older devices',
                         ),
-                        value: c.lowCpuMode,
-                        onChanged: c.setLowCpuMode,
+                        value: settings.engine.lowCpuMode,
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setLowCpuMode(v),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -154,8 +212,10 @@ class SettingsScreen extends StatelessWidget {
                             ButtonSegment(value: 1, label: Text('1')),
                             ButtonSegment(value: 4, label: Text('4')),
                           ],
-                          selected: {c.beamWidth},
-                          onSelectionChanged: (s) => c.setBeamWidth(s.first),
+                          selected: {settings.engine.beamWidth},
+                          onSelectionChanged: (s) => ref
+                              .read(settingsVmProvider.notifier)
+                              .setBeamWidth(s.first),
                         ),
                       ),
                       const Divider(height: 1),
@@ -165,33 +225,24 @@ class SettingsScreen extends StatelessWidget {
                           children: [
                             const Text('Big-core CPU threads'),
                             const Spacer(),
-                            Text('${c.cpuThreads} threads'),
+                            Text('${settings.engine.cpuThreads} threads'),
                           ],
                         ),
                       ),
                       Slider(
-                        value: c.cpuThreads.toDouble(),
+                        value: settings.engine.cpuThreads.toDouble(),
                         min: 1,
                         max: 4,
                         divisions: 3,
-                        onChanged: (v) => c.setCpuThreads(v.round()),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Text(
-                          'Tip: On Android, pin the worker thread to the phone\'s big cores (cpu_capacity >= 90% of max) for fastest TinyASR inference.',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
+                        onChanged: (v) => ref
+                            .read(settingsVmProvider.notifier)
+                            .setCpuThreads(v.round()),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 18),
-
-                // Appearance & Setup shortcuts
-                _SectionHeader(
+                const _SectionHeader(
                   icon: Icons.settings_suggest_rounded,
                   title: 'App & Open Source',
                 ),
@@ -207,41 +258,45 @@ class SettingsScreen extends StatelessWidget {
                       ListTile(
                         leading: const Icon(Icons.palette_outlined),
                         title: const Text('Theme'),
-                        trailing: SegmentedButton<ThemeMode>(
+                        trailing: SegmentedButton<AppThemePreference>(
                           segments: const [
                             ButtonSegment(
-                              value: ThemeMode.system,
+                              value: AppThemePreference.system,
                               icon: Icon(Icons.brightness_auto, size: 16),
                             ),
                             ButtonSegment(
-                              value: ThemeMode.light,
+                              value: AppThemePreference.light,
                               icon: Icon(Icons.light_mode_outlined, size: 16),
                             ),
                             ButtonSegment(
-                              value: ThemeMode.dark,
+                              value: AppThemePreference.dark,
                               icon: Icon(Icons.dark_mode_outlined, size: 16),
                             ),
                           ],
-                          selected: {c.themeMode},
-                          onSelectionChanged: (s) => c.setThemeMode(s.first),
+                          selected: {settings.themePreference},
+                          onSelectionChanged: (s) => ref
+                              .read(settingsVmProvider.notifier)
+                              .setThemePreference(s.first),
                         ),
                       ),
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.security_rounded),
                         title: const Text('Permissions Checklist'),
-                        subtitle: Text(
-                          '${c.permissions.grantedCount} / 4 granted',
-                        ),
+                        subtitle: Text('${perms.grantedCount} / 4 granted'),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: c.reopenPermissions,
+                        onTap: () => ref
+                            .read(appStageVmProvider.notifier)
+                            .openPermissions(),
                       ),
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.slideshow_rounded),
                         title: const Text('Replay Onboarding'),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: c.reopenOnboarding,
+                        onTap: () => ref
+                            .read(appStageVmProvider.notifier)
+                            .openOnboarding(),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -254,28 +309,12 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => showAboutDialog(
                           context: context,
                           applicationName: 'VoiceType',
-                          applicationVersion: '1.0.0',
+                          applicationVersion: '2.0.0',
                           applicationLegalese:
-                              'Apache License 2.0\n\nSpeech engine: Telegram TinyASR (dkaraush/tinyasr, Apache-2.0)\nModels: TelegramMessenger/TinyASR (YODAS v3, CC BY 3.0)\nVAD: Silero VAD (MIT)\nUzbek collaboration: kotib.ai',
+                              'Apache License 2.0\n\nSpeech engine: Telegram TinyASR (dkaraush/tinyasr, Apache-2.0)\nModels: TelegramMessenger/TinyASR (YODAS v3, CC BY 3.0)\nNetworking: Dio\nState Management: Riverpod v3\nVAD: Silero VAD (MIT)',
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Text(
-                    'Platform Note: Android supports system-wide floating bubbles via SYSTEM_ALERT_WINDOW + AccessibilityService. iOS restricts floating overlays across apps, so iOS support uses a Custom Keyboard Extension instead.',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.4,
-                    ),
                   ),
                 ),
               ],

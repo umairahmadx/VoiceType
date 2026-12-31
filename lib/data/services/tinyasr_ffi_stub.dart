@@ -1,8 +1,8 @@
 /// Stub implementation for platforms without `dart:ffi` (e.g. Web).
-///
-/// On Web, TinyASR runs via WebAssembly (`dkaraush.github.io/tinyasr/web/`).
 class TinyAsrNativeBindings {
   TinyAsrNativeBindings._();
+
+  static String? get lastLoadError => 'Native FFI is unavailable on this platform.';
 
   static TinyAsrNativeBindings? tryLoad() => null;
 
@@ -16,6 +16,6 @@ class TinyAsrNativeBindings {
     String? paraPath,
     int threads = 2,
   }) {
-    return 'Native FFI is unavailable on this platform (use WebAssembly or Demo mode).';
+    return lastLoadError;
   }
 }

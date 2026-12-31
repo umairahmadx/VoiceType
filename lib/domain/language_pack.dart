@@ -39,6 +39,7 @@ class SupportedLanguage {
     required this.region,
     required this.samplePhrase,
     this.isRtl = false,
+    this.usesSpaces = true,
     this.benchmark = const BenchmarkScore(),
   });
 
@@ -49,6 +50,7 @@ class SupportedLanguage {
   final LanguageRegion region;
   final String samplePhrase;
   final bool isRtl;
+  final bool usesSpaces;
   final BenchmarkScore benchmark;
 }
 
@@ -82,11 +84,18 @@ class WordTimestamp {
   final double start;
   final double end;
 
-  factory WordTimestamp.fromJson(Map<String, dynamic> json) {
+  static WordTimestamp? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final text = raw['text'];
+    final start = raw['start'];
+    final end = raw['end'];
+    if (text is! String) return null;
+    final parsedStart = start is num ? start.toDouble() : 0.0;
+    final parsedEnd = end is num ? end.toDouble() : parsedStart;
     return WordTimestamp(
-      text: json['text'] as String? ?? '',
-      start: (json['start'] as num?)?.toDouble() ?? 0.0,
-      end: (json['end'] as num?)?.toDouble() ?? 0.0,
+      text: text,
+      start: parsedStart,
+      end: parsedEnd < parsedStart ? parsedStart : parsedEnd,
     );
   }
 }
@@ -117,56 +126,4 @@ class TinyAsrEouEvent extends TinyAsrEvent {
   final double probability;
 
   bool get sentenceEnded => probability > 0.5;
-}
-
-enum PermissionKey {
-  microphone,
-  overlay,
-  accessibility,
-  notifications,
-}
-
-class PermissionStatusState {
-  const PermissionStatusState({
-    this.microphone = false,
-    this.overlay = false,
-    this.accessibility = false,
-    this.notifications = false,
-  });
-
-  final bool microphone;
-  final bool overlay;
-  final bool accessibility;
-  final bool notifications;
-
-  bool isGranted(PermissionKey key) {
-    return switch (key) {
-      PermissionKey.microphone => microphone,
-      PermissionKey.overlay => overlay,
-      PermissionKey.accessibility => accessibility,
-      PermissionKey.notifications => notifications,
-    };
-  }
-
-  int get grantedCount =>
-      (microphone ? 1 : 0) +
-      (overlay ? 1 : 0) +
-      (accessibility ? 1 : 0) +
-      (notifications ? 1 : 0);
-
-  bool get allCoreGranted => microphone && overlay && accessibility;
-
-  PermissionStatusState copyWith({
-    bool? microphone,
-    bool? overlay,
-    bool? accessibility,
-    bool? notifications,
-  }) {
-    return PermissionStatusState(
-      microphone: microphone ?? this.microphone,
-      overlay: overlay ?? this.overlay,
-      accessibility: accessibility ?? this.accessibility,
-      notifications: notifications ?? this.notifications,
-    );
-  }
 }

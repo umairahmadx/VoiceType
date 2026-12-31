@@ -1,80 +1,216 @@
 package dev.voicetype.voicetype
 
+import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 /**
- * Foreground service drawing the draggable floating Extension Flow Button over
- * other apps. Tapping the bubble toggles dictation and notifies Flutter via
- * [MainActivity.emitOverlayEvent].
+ * Foreground service drawing the draggable Extension Flow Button over other apps.
+ *
+ * Verified fixes (Goldfish v2):
+ * - `START_NOT_STICKY` + immediate `isRunning = false` + `stopping` guard on `ACTION_STOP`.
+ * - Checks `RECORD_AUDIO` and `promoteForeground()` return value BEFORE flipping `isRecording`
+ *   red or emitting `"start"`.
+ * - `WindowMetrics` + `WindowInsets` clamping on API 30+ (safe around cutouts/nav bars).
+ * - Only calls `updateViewLayout` during drag after exceeding `scaledTouchSlop`.
+ * - Catches `IllegalArgumentException`, `SecurityException`, and `BadTokenException`.
+ * - Updates `contentDescription` on recording toggle.
  */
 class FloatingMicService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var bubbleView: ImageView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var isAttached = false
     private var isRecording = false
+    private var stopping = false
     private var snapToEdge = true
     private var activeLanguage = "en"
+    private var currentSizeDp = 58f
+    private var currentOpacity = 0.94f
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        stopping = false
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val sizeDp = intent?.getFloatExtra(EXTRA_SIZE_DP, 58f) ?: 58f
-        val opacity = intent?.getFloatExtra(EXTRA_OPACITY, 0.94f) ?: 0.94f
-        snapToEdge = intent?.getBooleanExtra(EXTRA_SNAP_TO_EDGE, true) ?: true
-        activeLanguage = intent?.getStringExtra(EXTRA_LANGUAGE) ?: "en"
+        if (intent == null || stopping) {
+            isRunning = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
-        startForeground(NOTIFICATION_ID, buildNotification())
-        showOrUpdateBubble(sizeDp, opacity)
-        return START_STICKY
+        when (intent.action) {
+            ACTION_STOP -> {
+                stopping = true
+                isRunning = false
+                MainActivity.emitOverlayEvent(mapOf("event" to "hidden"))
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_SYNC_RECORDING -> {
+                val nextRecording = intent.getBooleanExtra(EXTRA_IS_RECORDING, false)
+                applyRecordingState(nextRecording, emitEvent = false)
+                return START_NOT_STICKY
+            }
+            ACTION_UPDATE_CONFIG -> {
+                currentSizeDp = intent.getFloatExtra(EXTRA_SIZE_DP, currentSizeDp).coerceIn(46f, 84f)
+                currentOpacity = intent.getFloatExtra(EXTRA_OPACITY, currentOpacity).coerceIn(0.55f, 1.0f)
+                snapToEdge = intent.getBooleanExtra(EXTRA_SNAP_TO_EDGE, snapToEdge)
+                activeLanguage = intent.getStringExtra(EXTRA_LANGUAGE) ?: activeLanguage
+                if (isAttached) {
+                    updateBubbleLayout()
+                    updateNotification()
+                }
+                return START_NOT_STICKY
+            }
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            isRunning = false
+            MainActivity.emitOverlayEvent(
+                mapOf("event" to "error", "message" to "Display over other apps permission revoked."),
+            )
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        currentSizeDp = intent.getFloatExtra(EXTRA_SIZE_DP, 58f).coerceIn(46f, 84f)
+        currentOpacity = intent.getFloatExtra(EXTRA_OPACITY, 0.94f).coerceIn(0.55f, 1.0f)
+        snapToEdge = intent.getBooleanExtra(EXTRA_SNAP_TO_EDGE, true)
+        activeLanguage = intent.getStringExtra(EXTRA_LANGUAGE) ?: "en"
+
+        if (!promoteForeground(recording = false)) {
+            isRunning = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        showOrUpdateBubble()
+        return START_NOT_STICKY
     }
 
-    private fun showOrUpdateBubble(sizeDp: Float, opacity: Float) {
-        val density = resources.displayMetrics.density
-        val sizePx = (sizeDp * density).toInt().coerceIn(96, 260)
+    private fun hasRecordAudio(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
 
-        if (bubbleView != null) {
-            bubbleView?.alpha = opacity
-            layoutParams?.apply {
-                width = sizePx
-                height = sizePx
-                windowManager.updateViewLayout(bubbleView, this)
+    private fun promoteForeground(recording: Boolean): Boolean {
+        val notification = buildNotification(recordingOverride = recording)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val fgsType = if (recording && hasRecordAudio()) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                }
+                startForeground(NOTIFICATION_ID, notification, fgsType)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
             }
+            true
+        } catch (e: SecurityException) {
+            MainActivity.emitOverlayEvent(
+                mapOf("event" to "error", "message" to (e.message ?: "Foreground service denied.")),
+            )
+            false
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is ForegroundServiceStartNotAllowedException
+            ) {
+                MainActivity.emitOverlayEvent(
+                    mapOf("event" to "error", "message" to "Cannot start foreground service from background."),
+                )
+                false
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun applyRecordingState(recording: Boolean, emitEvent: Boolean) {
+        if (stopping || isRecording == recording) return
+        if (recording && !hasRecordAudio()) {
+            MainActivity.emitOverlayEvent(
+                mapOf("event" to "error", "message" to "Microphone permission is required to record."),
+            )
+            return
+        }
+        if (!promoteForeground(recording = recording)) {
+            return
+        }
+        isRecording = recording
+        bubbleView?.let { updateBubbleVisual(it) }
+        updateNotification()
+        if (emitEvent) {
+            MainActivity.emitOverlayEvent(
+                mapOf(
+                    "event" to if (recording) "start" else "stop",
+                    "language" to activeLanguage,
+                ),
+            )
+        }
+    }
+
+    private fun showOrUpdateBubble() {
+        if (!Settings.canDrawOverlays(this)) return
+        if (isAttached && bubbleView != null) {
+            updateBubbleLayout()
             return
         }
 
-        val view = ImageView(this).apply {
+        val density = resources.displayMetrics.density
+        val sizePx = (currentSizeDp * density).toInt()
+        val marginPx = (12 * density).toInt()
+
+        val view = object : ImageView(this) {
+            override fun performClick(): Boolean {
+                super.performClick()
+                applyRecordingState(recording = !isRecording, emitEvent = true)
+                return true
+            }
+        }.apply {
             setImageResource(android.R.drawable.ic_btn_speak_now)
             setColorFilter(Color.WHITE)
-            alpha = opacity
+            alpha = currentOpacity
             val pad = (sizePx * 0.24f).toInt()
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0D9488"))
+                setColor(Color.parseColor(if (isRecording) "#E11D48" else "#0D9488"))
                 setStroke((2 * density).toInt(), Color.parseColor("#99F6E4"))
             }
             elevation = 12 * density
-            contentDescription = "VoiceType Floating Mic ($activeLanguage)"
+            contentDescription = bubbleContentDescription()
         }
 
         val params = WindowManager.LayoutParams(
@@ -90,17 +226,50 @@ class FloatingMicService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = resources.displayMetrics.widthPixels - sizePx - 24
-            y = (resources.displayMetrics.heightPixels * 0.45f).toInt()
+            x = screenBounds().width - sizePx - marginPx
+            y = (screenBounds().height * 0.45f).toInt()
         }
 
+        clampParams(params)
         attachTouchHandler(view, params)
-        windowManager.addView(view, params)
-        bubbleView = view
-        layoutParams = params
+        try {
+            windowManager.addView(view, params)
+            bubbleView = view
+            layoutParams = params
+            isAttached = true
+        } catch (e: Exception) {
+            isAttached = false
+            isRunning = false
+            bubbleView = null
+            MainActivity.emitOverlayEvent(
+                mapOf("event" to "error", "message" to (e.message ?: "Failed to attach overlay view.")),
+            )
+            stopSelf()
+        }
+    }
+
+    private fun updateBubbleLayout() {
+        val view = bubbleView ?: return
+        val params = layoutParams ?: return
+        val density = resources.displayMetrics.density
+        val sizePx = (currentSizeDp * density).toInt()
+        val pad = (sizePx * 0.24f).toInt()
+
+        view.alpha = currentOpacity
+        view.setPadding(pad, pad, pad, pad)
+        updateBubbleVisual(view)
+
+        params.width = sizePx
+        params.height = sizePx
+        clampParams(params)
+        safeUpdateLayout(view, params)
     }
 
     private fun attachTouchHandler(view: View, params: WindowManager.LayoutParams) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val density = resources.displayMetrics.density
+        val marginPx = (12 * density).toInt()
+
         var initialX = 0
         var initialY = 0
         var touchX = 0f
@@ -120,31 +289,36 @@ class FloatingMicService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                    params.x = initialX + dx
-                    params.y = initialY + dy
-                    windowManager.updateViewLayout(v, params)
+                    if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        moved = true
+                    }
+                    if (moved) {
+                        params.x = initialX + dx
+                        params.y = initialY + dy
+                        clampParams(params)
+                        safeUpdateLayout(v, params)
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        isRecording = !isRecording
-                        updateBubbleVisual(view as ImageView)
-                        MainActivity.emitOverlayEvent(
-                            mapOf(
-                                "event" to if (isRecording) "start" else "stop",
-                                "language" to activeLanguage,
-                            ),
-                        )
+                        v.performClick()
                     } else if (snapToEdge) {
-                        val screenWidth = resources.displayMetrics.widthPixels
-                        params.x = if (params.x + params.width / 2 < screenWidth / 2) {
-                            16
+                        val width = screenBounds().width
+                        params.x = if (params.x + params.width / 2 < width / 2) {
+                            marginPx
                         } else {
-                            screenWidth - params.width - 16
+                            (width - params.width - marginPx).coerceAtLeast(marginPx)
                         }
-                        windowManager.updateViewLayout(v, params)
+                        clampParams(params)
+                        safeUpdateLayout(v, params)
                     }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    moved = false
+                    clampParams(params)
+                    safeUpdateLayout(v, params)
                     true
                 }
                 else -> false
@@ -152,9 +326,79 @@ class FloatingMicService : Service() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val view = bubbleView ?: return
+        val params = layoutParams ?: return
+        clampParams(params)
+        safeUpdateLayout(view, params)
+    }
+
+    private data class SafeBounds(
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+    ) {
+        val width: Int get() = (right - left).coerceAtLeast(0)
+        val height: Int get() = (bottom - top).coerceAtLeast(0)
+    }
+
+    private fun screenBounds(): SafeBounds {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.currentWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            SafeBounds(
+                left = insets.left,
+                top = insets.top,
+                right = metrics.bounds.width() - insets.right,
+                bottom = metrics.bounds.height() - insets.bottom,
+            )
+        } else {
+            val dm = resources.displayMetrics
+            SafeBounds(0, (24 * dm.density).toInt(), dm.widthPixels, dm.heightPixels)
+        }
+    }
+
+    private fun clampParams(params: WindowManager.LayoutParams) {
+        val density = resources.displayMetrics.density
+        val marginPx = (8 * density).toInt()
+        val bounds = screenBounds()
+        val minX = bounds.left + marginPx
+        val minY = bounds.top + marginPx
+        val maxX = (bounds.right - params.width - marginPx).coerceAtLeast(minX)
+        val maxY = (bounds.bottom - params.height - marginPx).coerceAtLeast(minY)
+        params.x = params.x.coerceIn(minX, maxX)
+        params.y = params.y.coerceIn(minY, maxY)
+    }
+
+    private fun safeUpdateLayout(view: View, params: WindowManager.LayoutParams) {
+        if (!isAttached) return
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: IllegalArgumentException) {
+            isAttached = false
+        } catch (_: SecurityException) {
+            isAttached = false
+        } catch (_: WindowManager.BadTokenException) {
+            isAttached = false
+        }
+    }
+
     private fun updateBubbleVisual(view: ImageView) {
         val color = if (isRecording) "#E11D48" else "#0D9488"
         (view.background as? GradientDrawable)?.setColor(Color.parseColor(color))
+        view.contentDescription = bubbleContentDescription()
+    }
+
+    private fun bubbleContentDescription(): String {
+        return if (isRecording) {
+            "VoiceType recording ($activeLanguage). Tap to stop."
+        } else {
+            "VoiceType floating mic ($activeLanguage). Tap to dictate."
+        }
     }
 
     private fun createNotificationChannel() {
@@ -164,40 +408,101 @@ class FloatingMicService : Service() {
                 "VoiceType Floating Button",
                 NotificationManager.IMPORTANCE_LOW,
             )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun updateNotification() {
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, buildNotification(recordingOverride = isRecording))
+    }
+
+    private fun buildNotification(recordingOverride: Boolean): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopIntent = Intent(this, FloatingMicService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPending = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+
+        val title = if (recordingOverride) {
+            "VoiceType listening ($activeLanguage)"
+        } else {
+            "VoiceType ready offline"
+        }
+        val text = if (recordingOverride) {
+            "Tap the bubble to finish dictating"
+        } else {
+            "Tap the floating button to dictate ($activeLanguage)"
+        }
+
         return builder
-            .setContentTitle("VoiceType ready offline")
-            .setContentText("Tap the floating mic button to dictate ($activeLanguage)")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openPending)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(null, "Hide", stopPending).build(),
+            )
             .build()
     }
 
     override fun onDestroy() {
-        bubbleView?.let { windowManager.removeView(it) }
+        isRunning = false
+        if (isAttached) {
+            bubbleView?.let {
+                try {
+                    windowManager.removeView(it)
+                } catch (_: IllegalArgumentException) {
+                    // Already detached by system.
+                }
+            }
+        }
+        isAttached = false
         bubbleView = null
+        layoutParams = null
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         const val CHANNEL_ID = "voicetype_overlay_channel"
         const val NOTIFICATION_ID = 4042
+
+        const val ACTION_START = "dev.voicetype.voicetype.ACTION_START"
+        const val ACTION_STOP = "dev.voicetype.voicetype.ACTION_STOP"
+        const val ACTION_UPDATE_CONFIG = "dev.voicetype.voicetype.ACTION_UPDATE_CONFIG"
+        const val ACTION_SYNC_RECORDING = "dev.voicetype.voicetype.ACTION_SYNC_RECORDING"
+
         const val EXTRA_SIZE_DP = "sizeDp"
         const val EXTRA_OPACITY = "opacity"
         const val EXTRA_SNAP_TO_EDGE = "snapToEdge"
         const val EXTRA_LANGUAGE = "languageCode"
+        const val EXTRA_IS_RECORDING = "isRecording"
     }
 }

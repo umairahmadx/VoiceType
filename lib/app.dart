@@ -1,66 +1,88 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'models/app_state.dart';
-import 'screens/home_shell.dart';
-import 'screens/onboarding_screen.dart';
-import 'screens/permissions_screen.dart';
+import 'domain/app_states.dart';
+import 'ui/view_models/navigation_vm.dart';
+import 'ui/view_models/permissions_vm.dart';
+import 'ui/view_models/settings_vm.dart';
+import 'ui/views/home_shell_view.dart';
+import 'ui/views/onboarding_view.dart';
+import 'ui/views/permissions_view.dart';
 
-class VoiceTypeApp extends StatefulWidget {
-  const VoiceTypeApp({super.key, this.controller});
-
-  final AppController? controller;
+/// Root app widget.
+///
+/// Only watches `themePreference` and `stage`, so 90ms/280ms download and
+/// dictation updates NEVER rebuild `MaterialApp` or regenerate `ColorScheme`.
+/// Refreshes Android permissions automatically on `AppLifecycleState.resumed`.
+class VoiceTypeApp extends ConsumerStatefulWidget {
+  const VoiceTypeApp({super.key});
 
   @override
-  State<VoiceTypeApp> createState() => _VoiceTypeAppState();
+  ConsumerState<VoiceTypeApp> createState() => _VoiceTypeAppState();
 }
 
-class _VoiceTypeAppState extends State<VoiceTypeApp> {
-  late final AppController _controller;
-  late final bool _ownsController;
+class _VoiceTypeAppState extends ConsumerState<VoiceTypeApp>
+    with WidgetsBindingObserver {
+  static const _seed = Color(0xFF0D9488);
+  static final ThemeData _lightTheme = ThemeData(
+    useMaterial3: true,
+    colorScheme: .fromSeed(seedColor: _seed, brightness: .light),
+    scaffoldBackgroundColor: const Color(0xFFF4F7F7),
+  );
+  static final ThemeData _darkTheme = ThemeData(
+    useMaterial3: true,
+    colorScheme: .fromSeed(seedColor: _seed, brightness: .dark),
+    scaffoldBackgroundColor: const Color(0xFF0B1215),
+  );
 
   @override
   void initState() {
     super.initState();
-    _ownsController = widget.controller == null;
-    _controller = widget.controller ?? AppController();
-    _controller.refreshPermissions();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(ref.read(permissionsVmProvider.notifier).refresh());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(permissionsVmProvider.notifier).refresh());
+    }
   }
 
   @override
   void dispose() {
-    if (_ownsController) {
-      _controller.dispose();
-    }
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF0D9488);
+    final themePref = ref.watch(
+      settingsVmProvider.select((s) => s.themePreference),
+    );
+    final stage = ref.watch(appStageVmProvider);
 
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'VoiceType',
-          debugShowCheckedModeBanner: false,
-          themeMode: _controller.themeMode,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: .fromSeed(seedColor: seed, brightness: .light),
-            scaffoldBackgroundColor: const Color(0xFFF4F7F7),
-          ),
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            colorScheme: .fromSeed(seedColor: seed, brightness: .dark),
-            scaffoldBackgroundColor: const Color(0xFF0B1215),
-          ),
-          home: switch (_controller.stage) {
-            AppStage.onboarding => OnboardingScreen(controller: _controller),
-            AppStage.permissions => PermissionsScreen(controller: _controller),
-            AppStage.studio => HomeShell(controller: _controller),
-          },
-        );
+    final themeMode = switch (themePref) {
+      AppThemePreference.system => ThemeMode.system,
+      AppThemePreference.light => ThemeMode.light,
+      AppThemePreference.dark => ThemeMode.dark,
+    };
+
+    return MaterialApp(
+      title: 'VoiceType',
+      debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      home: switch (stage) {
+        AppStage.onboarding => const OnboardingView(),
+        AppStage.permissions => const PermissionsView(),
+        AppStage.studio => const HomeShellView(),
       },
     );
   }

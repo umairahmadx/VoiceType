@@ -8,8 +8,6 @@ final class TinyAsrModelsOpaque extends ffi.Opaque {}
 
 final class TinyAsrSessionOpaque extends ffi.Opaque {}
 
-final class TinyAsrFileOpaque extends ffi.Opaque {}
-
 typedef TinyAsrVersionC = ffi.Uint32 Function();
 typedef TinyAsrVersionDart = int Function();
 
@@ -41,27 +39,6 @@ typedef TinyAsrSetParaFileDart = int Function(
 
 typedef TinyAsrFreeC = ffi.Void Function(ffi.Pointer<TinyAsrModelsOpaque> m);
 typedef TinyAsrFreeDart = void Function(ffi.Pointer<TinyAsrModelsOpaque> m);
-
-typedef TinyAsrChunkMsC = ffi.Uint32 Function(
-  ffi.Pointer<TinyAsrModelsOpaque> m,
-);
-typedef TinyAsrChunkMsDart = int Function(ffi.Pointer<TinyAsrModelsOpaque> m);
-
-typedef TinyAsrLangCountC = ffi.Uint32 Function(
-  ffi.Pointer<TinyAsrModelsOpaque> m,
-);
-typedef TinyAsrLangCountDart = int Function(
-  ffi.Pointer<TinyAsrModelsOpaque> m,
-);
-
-typedef TinyAsrLangC = ffi.Pointer<Utf8> Function(
-  ffi.Pointer<TinyAsrModelsOpaque> m,
-  ffi.Uint32 index,
-);
-typedef TinyAsrLangDart = ffi.Pointer<Utf8> Function(
-  ffi.Pointer<TinyAsrModelsOpaque> m,
-  int index,
-);
 
 typedef TinyAsrSetThreadsC = ffi.Void Function(
   ffi.Pointer<TinyAsrModelsOpaque> m,
@@ -131,10 +108,12 @@ typedef TinyAsrSessionFreeDart = void Function(
   ffi.Pointer<TinyAsrSessionOpaque> s,
 );
 
-/// Direct `dart:ffi` bindings to Telegram's `libtinyasr` C API (v10).
+/// Hardened `dart:ffi` bindings to Telegram's `libtinyasr` C API (v10).
 ///
-/// Build the native library using `scripts/build_tinyasr_android.sh`
-/// (from `https://github.com/dkaraush/tinyasr`, Apache-2.0).
+/// NOTE: Per `include/tinyasr.h`, returned JSON pointers are owned by the
+/// session object and remain valid only until the next call on that session.
+/// Do NOT call `calloc.free` on returned pointers, and run inference on a
+/// dedicated worker isolate to prevent UI-thread ANRs.
 class TinyAsrNativeBindings {
   TinyAsrNativeBindings._(this._lib) {
     tinyasrVersion = _lib.lookupFunction<TinyAsrVersionC, TinyAsrVersionDart>(
@@ -150,16 +129,6 @@ class TinyAsrNativeBindings {
     );
     tinyasrFree = _lib.lookupFunction<TinyAsrFreeC, TinyAsrFreeDart>(
       'tinyasr_free',
-    );
-    tinyasrChunkMs = _lib.lookupFunction<TinyAsrChunkMsC, TinyAsrChunkMsDart>(
-      'tinyasr_chunk_ms',
-    );
-    tinyasrLangCount =
-        _lib.lookupFunction<TinyAsrLangCountC, TinyAsrLangCountDart>(
-      'tinyasr_lang_count',
-    );
-    tinyasrLang = _lib.lookupFunction<TinyAsrLangC, TinyAsrLangDart>(
-      'tinyasr_lang',
     );
     tinyasrSetThreads =
         _lib.lookupFunction<TinyAsrSetThreadsC, TinyAsrSetThreadsDart>(
@@ -177,9 +146,8 @@ class TinyAsrNativeBindings {
         _lib.lookupFunction<TinyAsrSessionFinishC, TinyAsrSessionFinishDart>(
       'tinyasr_session_finish',
     );
-    tinyasrSessionSetContext = _lib
-        .lookupFunction<TinyAsrSessionSetContextC,
-            TinyAsrSessionSetContextDart>(
+    tinyasrSessionSetContext = _lib.lookupFunction<TinyAsrSessionSetContextC,
+        TinyAsrSessionSetContextDart>(
       'tinyasr_session_set_context',
     );
     tinyasrSessionFree =
@@ -188,15 +156,17 @@ class TinyAsrNativeBindings {
     );
   }
 
+  static const int expectedApiVersion = 10;
+  static const int _errorBufferBytes = 512;
+
+  static String? lastLoadError;
+
   final ffi.DynamicLibrary _lib;
 
   late final TinyAsrVersionDart tinyasrVersion;
   late final TinyAsrLoadFileDart tinyasrLoadFile;
   late final TinyAsrSetParaFileDart tinyasrSetParaFile;
   late final TinyAsrFreeDart tinyasrFree;
-  late final TinyAsrChunkMsDart tinyasrChunkMs;
-  late final TinyAsrLangCountDart tinyasrLangCount;
-  late final TinyAsrLangDart tinyasrLang;
   late final TinyAsrSetThreadsDart tinyasrSetThreads;
   late final TinyAsrSessionNewDart tinyasrSessionNew;
   late final TinyAsrSessionPushDart tinyasrSessionPush;
@@ -211,8 +181,17 @@ class TinyAsrNativeBindings {
           : Platform.isWindows
               ? ffi.DynamicLibrary.open('tinyasr.dll')
               : ffi.DynamicLibrary.open('libtinyasr.so');
-      return TinyAsrNativeBindings._(lib);
-    } on Object {
+      final bindings = TinyAsrNativeBindings._(lib);
+      final actualVersion = bindings.tinyasrVersion();
+      if (actualVersion != expectedApiVersion) {
+        lastLoadError =
+            'TinyASR ABI mismatch: expected v$expectedApiVersion, got v$actualVersion';
+        return null;
+      }
+      lastLoadError = null;
+      return bindings;
+    } on Object catch (error) {
+      lastLoadError = error.toString();
       return null;
     }
   }
@@ -221,27 +200,46 @@ class TinyAsrNativeBindings {
 
   int version() => tinyasrVersion();
 
-  /// Demonstrates safe streaming model load via `tinyasr_load_file`.
+  /// Safely validates loading a `.tzf` + Silero VAD + optional `.tpar` pack
+  /// with explicit NUL termination and checked return codes.
   String? loadModelInfo({
     required String modelPath,
     required String vadPath,
     String? paraPath,
     int threads = 2,
   }) {
-    final errBuf = calloc<ffi.Uint8>(512).cast<Utf8>();
+    final errBuf = calloc<ffi.Uint8>(_errorBufferBytes);
     final modelPtr = modelPath.toNativeUtf8();
     final vadPtr = vadPath.toNativeUtf8();
     try {
-      final models = tinyasrLoadFile(modelPtr, vadPtr, errBuf, 512);
+      errBuf[0] = 0;
+      errBuf[_errorBufferBytes - 1] = 0;
+      final models = tinyasrLoadFile(
+        modelPtr,
+        vadPtr,
+        errBuf.cast<Utf8>(),
+        _errorBufferBytes,
+      );
       if (models == ffi.nullptr) {
-        return errBuf.toDartString();
+        errBuf[_errorBufferBytes - 1] = 0;
+        return errBuf.cast<Utf8>().toDartString();
       }
       try {
-        tinyasrSetThreads(models, threads);
+        tinyasrSetThreads(models, threads.clamp(1, 4));
         if (paraPath != null && paraPath.isNotEmpty) {
           final paraPtr = paraPath.toNativeUtf8();
           try {
-            tinyasrSetParaFile(models, paraPtr, errBuf, 512);
+            errBuf[0] = 0;
+            final ok = tinyasrSetParaFile(
+              models,
+              paraPtr,
+              errBuf.cast<Utf8>(),
+              _errorBufferBytes,
+            );
+            if (ok != 1) {
+              errBuf[_errorBufferBytes - 1] = 0;
+              return 'tinyasr_set_para_file failed: ${errBuf.cast<Utf8>().toDartString()}';
+            }
           } finally {
             calloc.free(paraPtr);
           }
