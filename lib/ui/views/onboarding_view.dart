@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
+import '../widgets/studio_components.dart';
 
 class OnboardingView extends ConsumerStatefulWidget {
   const OnboardingView({super.key});
@@ -17,43 +19,43 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
   int _pageIndex = 0;
 
   static const _slides = [
-    _OnboardingSlide(
-      icon: Icons.bolt_rounded,
-      accent: Color(0xFF0D9488),
-      badge: 'Apache-2.0 · Open Source',
-      title: 'Offline Voice Typing\nin ~34 MiB',
-      subtitle:
-          'Powered by Telegram TinyASR (INT4 Zipformer/Zapformer). Runs strictly on your phone CPU with zero cloud uploads, zero API keys, and zero subscriptions.',
-      stats: [
-        ('~34 MiB', 'per pack'),
-        ('48×', 'realtime phone'),
-        ('~120 MiB', 'RAM active'),
+    _SlideData(
+      index: '01',
+      assetPath: 'assets/images/hero_offline_mic.jpg',
+      eyebrow: 'TELEGRAM TINYASR · APACHE-2.0',
+      title: 'Offline voice.\nZero cloud.',
+      body:
+          'INT4 acoustic engine running directly on your phone CPU. Real 16 kHz audio, no servers, no keys.',
+      specs: [
+        ('~34 MB', 'PER PACK'),
+        ('16 kHz', 'MONO PCM'),
+        ('LOCAL', 'ON-DEVICE'),
       ],
     ),
-    _OnboardingSlide(
-      icon: Icons.public_rounded,
-      accent: Color(0xFF0284C7),
-      badge: '37 Modular Packs · 75+ Languages',
-      title: 'Speak in Every\nLanguage You Love',
-      subtitle:
-          'Download only the packs you need via resilient Dio HTTP downloads with cancel/retry support — including Hindi, Urdu, Arabic, English, Spanish, Japanese, Chinese, and more.',
-      stats: [
-        ('5.0%', 'AR FLEURS WER'),
-        ('10.4%', 'HI FLEURS WER'),
-        ('7.8%', 'EN FLEURS WER'),
+    _SlideData(
+      index: '02',
+      assetPath: 'assets/images/hero_language_packs.jpg',
+      eyebrow: '37 MODULAR PACKS · 75+ LANGUAGES',
+      title: 'Keep only what\nyou speak.',
+      body:
+          'Pull individual language cartridges straight from Hugging Face. Hindi, Urdu, Arabic, English, Japanese, and more.',
+      specs: [
+        ('5.0%', 'AR WER'),
+        ('7.8%', 'EN WER'),
+        ('10.4%', 'HI WER'),
       ],
     ),
-    _OnboardingSlide(
-      icon: Icons.bubble_chart_rounded,
-      accent: Color(0xFF7C3AED),
-      badge: 'Extension Flow Button',
-      title: 'Tap Anywhere.\nSpeak. It Types.',
-      subtitle:
-          'Enable the single system-wide floating mic bubble and VoiceType Voice Keyboard (IME) on Android — Play-Protect-safe direct typing powered by real offline TinyASR.',
-      stats: [
-        ('2-Pass', 'live + beam=4'),
-        ('Silero', 'built-in VAD'),
-        ('IME', 'direct typing'),
+    _SlideData(
+      index: '03',
+      assetPath: 'assets/images/hero_floating_button.jpg',
+      eyebrow: 'SINGLE OVERLAY · VOICE KEYBOARD',
+      title: 'Tap anywhere.\nJust speak.',
+      body:
+          'One floating mic stays over every app, paired with the Play-Protect-safe VoiceType Keyboard for direct typing.',
+      specs: [
+        ('2-PASS', 'BEAM 1 / 4'),
+        ('VAD', 'SILERO'),
+        ('IME', 'NO A11Y'),
       ],
     ),
   ];
@@ -68,7 +70,7 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
     if (_pageIndex < _slides.length - 1) {
       unawaited(
         _pageController.nextPage(
-          duration: const Duration(milliseconds: 320),
+          duration: const Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
         ),
       );
@@ -79,107 +81,104 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final s = context.studio;
     final isLast = _pageIndex == _slides.length - 1;
+    final active = _slides[_pageIndex];
 
     return Scaffold(
+      backgroundColor: s.canvas,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 16,
-                              color: scheme.onPrimaryContainer,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'VoiceType',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ],
-                        ),
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              children: [
+                StudioHeaderBar(
+                  indexLabel: active.index,
+                  title: 'VoiceType',
+                  trailing: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: s.muted,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: () => ref
+                        .read(appStageVmProvider.notifier)
+                        .completeOnboarding(),
+                    child: Text(
+                      'SKIP',
+                      style: StudioTheme.monoStyle.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
                       ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => ref
-                            .read(appStageVmProvider.notifier)
-                            .completeOnboarding(),
-                        child: const Text('Skip'),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pageController,
+                    onPageChanged: (i) => setState(() => _pageIndex = i),
+                    itemCount: _slides.length,
+                    itemBuilder: (context, index) =>
+                        _SlideContent(slide: _slides[index]),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(_slides.length, (i) {
+                          final selected = i == _pageIndex;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: selected ? 22 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: selected ? s.vermilion : s.hairline,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          );
+                        }),
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: s.ink,
+                            foregroundColor: s.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: _nextOrFinish,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                isLast ? 'SET UP PERMISSIONS' : 'CONTINUE',
+                                style: StudioTheme.monoStyle.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.arrow_forward_rounded, size: 17),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: PageView.builder(
-                      controller: _pageController,
-                      onPageChanged: (i) => setState(() => _pageIndex = i),
-                      itemCount: _slides.length,
-                      itemBuilder: (context, index) =>
-                          _SlideView(slide: _slides[index]),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(_slides.length, (i) {
-                      final active = i == _pageIndex;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: active ? 28 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: active ? scheme.primary : scheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton.icon(
-                      onPressed: _nextOrFinish,
-                      icon: Icon(
-                        isLast
-                            ? Icons.security_rounded
-                            : Icons.arrow_forward_rounded,
-                      ),
-                      label: Text(
-                        isLast ? 'Set Up Permissions' : 'Continue',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -188,132 +187,136 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
   }
 }
 
-class _OnboardingSlide {
-  const _OnboardingSlide({
-    required this.icon,
-    required this.accent,
-    required this.badge,
+class _SlideData {
+  const _SlideData({
+    required this.index,
+    required this.assetPath,
+    required this.eyebrow,
     required this.title,
-    required this.subtitle,
-    required this.stats,
+    required this.body,
+    required this.specs,
   });
 
-  final IconData icon;
-  final Color accent;
-  final String badge;
+  final String index;
+  final String assetPath;
+  final String eyebrow;
   final String title;
-  final String subtitle;
-  final List<(String, String)> stats;
+  final String body;
+  final List<(String, String)> specs;
 }
 
-class _SlideView extends StatelessWidget {
-  const _SlideView({required this.slide});
+class _SlideContent extends StatelessWidget {
+  const _SlideContent({required this.slide});
 
-  final _OnboardingSlide slide;
+  final _SlideData slide;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final s = context.studio;
 
     return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 12),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 20),
-          Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  slide.accent.withValues(alpha: 0.22),
-                  slide.accent.withValues(alpha: 0.06),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF6F5F1),
+                border: Border.all(color: s.hairline),
+                borderRadius: BorderRadius.circular(16),
               ),
-              border: Border.all(
-                color: slide.accent.withValues(alpha: 0.35),
-                width: 1.5,
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: Image.asset(
+                  slide.assetPath,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
-            child: Icon(slide.icon, size: 54, color: slide.accent),
           ),
           const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: slide.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              slide.badge,
-              style: TextStyle(
-                color: slide.accent,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            slide.title,
-            textAlign: TextAlign.center,
-            style: textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.15,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            slide.subtitle,
-            textAlign: TextAlign.center,
-            style: textTheme.bodyLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 28),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.center,
+          Row(
             children: [
-              for (final (value, label) in slide.stats)
-                Container(
-                  width: 132,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        value,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: slide.accent,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+              TallyDot(color: s.vermilion, size: 6),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  slide.eyebrow,
+                  style: StudioTheme.monoStyle.copyWith(
+                    color: s.muted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
                   ),
                 ),
+              ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            slide.title,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.3,
+                  height: 1.04,
+                ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            slide.body,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: s.muted,
+                  height: 1.45,
+                ),
+          ),
+          const SizedBox(height: 22),
+          StudioPanel(
+            color: s.surface,
+            borderRadius: 12,
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  for (var i = 0; i < slide.specs.length; i++) ...[
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 10,
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              slide.specs[i].$1,
+                              style: StudioTheme.monoStyle.copyWith(
+                                color: s.ink,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              slide.specs[i].$2,
+                              style: StudioTheme.monoStyle.copyWith(
+                                color: s.muted,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (i < slide.specs.length - 1)
+                      VerticalDivider(width: 1, color: s.hairline),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
       ),

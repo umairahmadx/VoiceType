@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/app_states.dart';
 import '../../domain/language_pack.dart';
 import '../../domain/tinyasr_catalog.dart';
+import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/packs_vm.dart';
 import '../view_models/providers.dart';
+import '../widgets/studio_components.dart';
 
 class LanguagesView extends ConsumerStatefulWidget {
   const LanguagesView({super.key});
@@ -25,12 +27,11 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.studio;
     final packsState = ref.watch(packsVmProvider);
     final packsNotifier = ref.read(packsVmProvider.notifier);
     final diskBacked =
         ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
 
     final filteredPacks = TinyAsrCatalog.packs.where((pack) {
       if (_onlyInstalled && !packsState.isInstalled(pack.id)) return false;
@@ -49,120 +50,129 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
     }).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
+            constraints: const BoxConstraints(maxWidth: 720),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Card(
-                  elevation: 0,
-                  color: scheme.primaryContainer.withValues(alpha: 0.45),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: scheme.primary.withValues(alpha: 0.25),
-                    ),
+                // Compact tabular summary bar.
+                StudioPanel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Wrap(
-                      spacing: 16,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${TinyAsrCatalog.allLanguages.length} Languages & Script Variants · ${TinyAsrCatalog.packs.length} Packs',
-                              style: textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Pack sizes: ${TinyAsrCatalog.minPackSizeMiB.toStringAsFixed(1)}–${TinyAsrCatalog.maxPackSizeMiB.toStringAsFixed(1)} MiB · Disk: ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MiB (+ silero_vad & tinypar auto)',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Chip(
-                          avatar: Icon(
-                            Icons.offline_bolt_rounded,
-                            size: 16,
-                            color: scheme.primary,
-                          ),
-                          label: Text(
-                            '${packsState.installedPackIds.length} ready offline',
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${TinyAsrCatalog.allLanguages.length} LANGUAGES · ${TinyAsrCatalog.packs.length} PACKS · ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MB',
+                          style: StudioTheme.monoStyle.copyWith(
+                            color: s.muted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      TallyDot(
+                        color: packsState.installedPackIds.isNotEmpty
+                            ? s.sage
+                            : s.muted,
+                        size: 6,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${packsState.installedPackIds.length} READY',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: s.ink,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+
+                // Hairline search bar.
                 TextField(
                   onChanged: (v) => setState(() => _query = v),
+                  style: TextStyle(color: s.ink, fontSize: 14),
                   decoration: InputDecoration(
+                    isDense: true,
                     hintText: 'Search Hindi, Urdu, Arabic, ja, uz-Cyrl...',
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintStyle: TextStyle(color: s.muted, fontSize: 13.5),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: s.muted,
+                    ),
                     filled: true,
-                    fillColor: scheme.surfaceContainerLow,
+                    fillColor: s.surface,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: s.hairline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: s.hairline),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(color: s.ink),
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
+
+                // Minimal horizontal pill filter bar.
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      FilterChip(
+                      _FilterPill(
+                        label: 'INSTALLED',
                         selected: _onlyInstalled,
-                        onSelected: (v) => setState(() => _onlyInstalled = v),
-                        label: const Text('Installed'),
+                        onTap: () =>
+                            setState(() => _onlyInstalled = !_onlyInstalled),
                       ),
-                      const SizedBox(width: 8),
-                      FilterChip(
+                      const SizedBox(width: 6),
+                      _FilterPill(
+                        label: 'RTL',
                         selected: _onlyRtl,
-                        onSelected: (v) => setState(() => _onlyRtl = v),
-                        label: const Text('RTL'),
+                        onTap: () => setState(() => _onlyRtl = !_onlyRtl),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       for (final region in LanguageRegion.values) ...[
-                        ChoiceChip(
+                        _FilterPill(
+                          label: region.label.toUpperCase(),
                           selected: _region == region,
-                          onSelected: (_) => setState(() => _region = region),
-                          label: Text(region.label),
+                          onTap: () => setState(() => _region = region),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 14),
+
                 if (filteredPacks.isEmpty)
-                  Padding(
+                  StudioPanel(
                     padding: const EdgeInsets.symmetric(vertical: 40),
                     child: Center(
                       child: Text(
-                        'No language packs match your filter.',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        'No packs match your filter.',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
                   )
                 else
                   for (final pack in filteredPacks) ...[
-                    _PackCard(
+                    _PackModuleCard(
                       pack: pack,
                       packsState: packsState,
                       allowRemove: diskBacked || !pack.isPreloaded,
@@ -178,7 +188,7 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
                         ref.read(selectedTabVmProvider.notifier).select(0);
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ],
               ],
             ),
@@ -189,8 +199,46 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
   }
 }
 
-class _PackCard extends StatelessWidget {
-  const _PackCard({
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.studio;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? s.ink : s.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: selected ? s.ink : s.hairline),
+        ),
+        child: Text(
+          label,
+          style: StudioTheme.monoStyle.copyWith(
+            color: selected ? s.surface : s.muted,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PackModuleCard extends StatelessWidget {
+  const _PackModuleCard({
     required this.pack,
     required this.packsState,
     required this.allowRemove,
@@ -216,8 +264,7 @@ class _PackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final s = context.studio;
     final installed = packsState.isInstalled(pack.id);
     final progress = packsState.downloadProgress[pack.id];
     final error = packsState.downloadErrors[pack.id];
@@ -233,47 +280,38 @@ class _PackCard extends StatelessWidget {
           pack.id.toLowerCase().contains(q);
     }).toList();
 
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: installed
-              ? scheme.primary.withValues(alpha: 0.4)
-              : scheme.outlineVariant,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    return StudioPanel(
+      borderColor: installed ? s.sage.withValues(alpha: 0.35) : s.hairline,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(
               children: [
-                Icon(
-                  installed
-                      ? Icons.cloud_done_rounded
-                      : Icons.archive_outlined,
-                  size: 18,
-                  color: installed ? scheme.primary : scheme.onSurfaceVariant,
+                TallyDot(
+                  color: installed ? s.sage : s.hairline,
+                  size: 7,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         pack.fileName,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontFamily: 'monospace',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: s.ink,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        '${pack.sizeMiB.toStringAsFixed(1)} MiB gzipped · ${pack.languages.length} ${pack.languages.length == 1 ? 'language' : 'languages/variants'}',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                        '${pack.sizeMiB.toStringAsFixed(1)} MB · ${pack.languages.length} ${pack.languages.length == 1 ? 'entry' : 'entries'}',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: s.muted,
+                          fontSize: 10.5,
                         ),
                       ),
                     ],
@@ -284,14 +322,22 @@ class _PackCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 72,
-                        child: LinearProgressIndicator(value: progress),
+                        width: 64,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 4,
+                            color: s.vermilion,
+                            backgroundColor: s.surfaceSubtle,
+                          ),
+                        ),
                       ),
                       IconButton(
                         tooltip: 'Cancel download',
                         visualDensity: VisualDensity.compact,
                         onPressed: onCancel,
-                        icon: const Icon(Icons.close_rounded, size: 18),
+                        icon: Icon(Icons.close_rounded, size: 17, color: s.muted),
                       ),
                     ],
                   )
@@ -299,13 +345,13 @@ class _PackCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Chip(
-                        label: const Text('Offline'),
-                        visualDensity: VisualDensity.compact,
-                        avatar: Icon(
-                          Icons.check_circle_rounded,
-                          size: 15,
-                          color: scheme.primary,
+                      Text(
+                        'OFFLINE',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: s.sage,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
                         ),
                       ),
                       if (allowRemove)
@@ -313,37 +359,61 @@ class _PackCard extends StatelessWidget {
                           tooltip: 'Remove pack',
                           visualDensity: VisualDensity.compact,
                           onPressed: onRemove,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_outline_rounded,
-                            size: 18,
+                            size: 17,
+                            color: s.muted,
                           ),
                         ),
                     ],
                   )
                 else
-                  FilledButton.tonalIcon(
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: s.ink,
+                      side: BorderSide(color: s.hairline),
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                    ),
                     onPressed: onDownload,
-                    icon: const Icon(Icons.download_rounded, size: 16),
-                    label: Text('${pack.sizeMiB.toStringAsFixed(0)} MiB'),
+                    child: Text(
+                      'DOWNLOAD',
+                      style: StudioTheme.monoStyle.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
                   ),
               ],
             ),
-            if (error != null) ...[
-              const SizedBox(height: 6),
-              Text(
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: Text(
                 error,
-                style: textTheme.bodySmall?.copyWith(color: scheme.error),
+                style: TextStyle(color: s.vermilion, fontSize: 12),
               ),
-            ],
-            const Divider(height: 18),
-            for (final lang in visibleLanguages)
-              _LanguageRow(
-                lang: lang,
-                isActive: packsState.activeLanguageCode == lang.code,
-                onTap: () => onSelectLanguage(lang.code),
-              ),
+            ),
+          Divider(height: 1, color: s.hairline),
+          for (var i = 0; i < visibleLanguages.length; i++) ...[
+            _LanguageRow(
+              lang: visibleLanguages[i],
+              isActive:
+                  packsState.activeLanguageCode == visibleLanguages[i].code,
+              onTap: () => onSelectLanguage(visibleLanguages[i].code),
+            ),
+            if (i < visibleLanguages.length - 1)
+              Divider(height: 1, indent: 14, endIndent: 14, color: s.hairline),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -362,38 +432,28 @@ class _LanguageRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final s = context.studio;
     final b = lang.benchmark;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         child: Row(
           children: [
-            Container(
-              width: 38,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isActive
-                    ? scheme.primary
-                    : scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
+            SizedBox(
+              width: 44,
               child: Text(
                 lang.code.length > 5
                     ? lang.code.substring(0, 2).toUpperCase()
                     : lang.code.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 10,
+                style: StudioTheme.monoStyle.copyWith(
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: isActive ? scheme.onPrimary : scheme.onSurfaceVariant,
+                  color: isActive ? s.vermilion : s.muted,
                 ),
               ),
             ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,36 +464,40 @@ class _LanguageRow extends StatelessWidget {
                         child: Text(
                           lang.name,
                           style: TextStyle(
+                            fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: isActive ? scheme.primary : scheme.onSurface,
+                            color: isActive ? s.ink : s.ink,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Text(
                         lang.nativeName,
                         textDirection:
                             lang.isRtl ? TextDirection.rtl : TextDirection.ltr,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: s.muted,
+                        ),
                       ),
                       if (lang.isRtl) ...[
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 5,
-                            vertical: 1,
+                            vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
-                            color: scheme.tertiaryContainer,
+                            color: s.surfaceSubtle,
                             borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: s.hairline),
                           ),
-                          child: const Text(
+                          child: Text(
                             'RTL',
-                            style: TextStyle(
+                            style: StudioTheme.monoStyle.copyWith(
                               fontSize: 9,
                               fontWeight: FontWeight.w800,
+                              color: s.muted,
                             ),
                           ),
                         ),
@@ -443,66 +507,28 @@ class _LanguageRow extends StatelessWidget {
                   if (b.fleursWer != null || b.cv17Wer != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          if (b.fleursWer != null)
-                            _MetricPill(
-                              label: 'TinyASR ${b.fleursWer}%',
-                              highlight: true,
-                            ),
-                          if (b.mlKitFleursWer != null)
-                            _MetricPill(label: 'ML Kit ${b.mlKitFleursWer}%'),
-                          if (b.appleSpeechFleursWer != null)
-                            _MetricPill(
-                              label: 'Apple ${b.appleSpeechFleursWer}%',
-                            ),
-                          if (b.fleursWer == null && b.cv17Wer != null)
-                            _MetricPill(
-                              label: 'CV17 ${b.cv17Wer}%',
-                              highlight: true,
-                            ),
-                        ],
+                      child: Text(
+                        b.fleursWer != null
+                            ? 'WER ${b.fleursWer}%${b.mlKitFleursWer != null ? '  ·  ML KIT ${b.mlKitFleursWer}%' : ''}'
+                            : 'CV17 ${b.cv17Wer}%',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: s.muted,
+                          fontSize: 10.5,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            Icon(
-              isActive ? Icons.radio_button_checked : Icons.play_arrow_rounded,
-              color: isActive ? scheme.primary : scheme.onSurfaceVariant,
-            ),
+            if (isActive)
+              TallyDot(color: s.vermilion, size: 7)
+            else
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: s.hairline,
+              ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MetricPill extends StatelessWidget {
-  const _MetricPill({required this.label, this.highlight = false});
-
-  final String label;
-  final bool highlight;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: highlight
-            ? scheme.primaryContainer.withValues(alpha: 0.7)
-            : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: highlight ? FontWeight.w700 : FontWeight.w500,
-          color: highlight ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
         ),
       ),
     );

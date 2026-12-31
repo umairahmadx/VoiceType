@@ -19,12 +19,13 @@ void main() {
       );
 
       // Onboarding screen
-      expect(find.text('VoiceType'), findsOneWidget);
-      await tester.tap(find.text('Skip'));
+      expect(find.text('VOICETYPE'), findsOneWidget);
+      expect(find.text('Offline voice.\nZero cloud.'), findsOneWidget);
+      await tester.tap(find.text('SKIP'));
       await tester.pumpAndSettle();
 
       // Permissions screen
-      expect(find.text('Permissions'), findsOneWidget);
+      expect(find.text('PERMISSIONS'), findsOneWidget);
       expect(find.text('Microphone Access'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('VoiceType Voice Keyboard (IME)'),
@@ -42,14 +43,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Test Lab screen
-      expect(find.text('VoiceType Lab'), findsOneWidget);
-      expect(find.text('Voice Test Studio'), findsOneWidget);
+      expect(find.text('VOICETYPE LAB'), findsOneWidget);
+      expect(find.text('VOICE TEST STUDIO'), findsOneWidget);
       expect(container.read(permissionsVmProvider).grantedCount, 4);
 
       // Navigate to Languages tab
       await tester.tap(find.text('Languages'));
       await tester.pumpAndSettle();
-      expect(find.text('Languages & Packs'), findsOneWidget);
+      expect(find.text('LANGUAGES & PACKS'), findsOneWidget);
 
       // Search Urdu and verify RTL badge
       await tester.enterText(find.byType(TextField).first, 'Urdu');
@@ -60,12 +61,12 @@ void main() {
       // Select Urdu and jump back to Test Lab
       await tester.tap(find.text('اردو'));
       await tester.pumpAndSettle();
-      expect(find.text('VoiceType Lab'), findsOneWidget);
+      expect(find.text('VOICETYPE LAB'), findsOneWidget);
 
       // Navigate to Settings tab and verify beam width selector is visible
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Flow Button & Settings'), findsOneWidget);
+      expect(find.text('FLOW BUTTON & SETTINGS'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Second-pass beam width'),
         200,

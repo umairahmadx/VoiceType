@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'domain/app_states.dart';
+import 'ui/theme/studio_theme.dart';
 import 'ui/view_models/navigation_vm.dart';
 import 'ui/view_models/packs_vm.dart';
 import 'ui/view_models/permissions_vm.dart';
@@ -16,7 +17,7 @@ import 'ui/views/permissions_view.dart';
 /// Root app widget.
 ///
 /// Only watches `themePreference` and `stage`, so 90ms/280ms download and
-/// dictation updates NEVER rebuild `MaterialApp` or regenerate `ColorScheme`.
+/// dictation updates NEVER rebuild `MaterialApp` or regenerate `ThemeData`.
 /// Refreshes Android permissions, disk packs, and native TinyASR status
 /// automatically on launch and `AppLifecycleState.resumed`.
 class VoiceTypeApp extends ConsumerStatefulWidget {
@@ -28,17 +29,8 @@ class VoiceTypeApp extends ConsumerStatefulWidget {
 
 class _VoiceTypeAppState extends ConsumerState<VoiceTypeApp>
     with WidgetsBindingObserver {
-  static const _seed = Color(0xFF0D9488);
-  static final ThemeData _lightTheme = ThemeData(
-    useMaterial3: true,
-    colorScheme: .fromSeed(seedColor: _seed, brightness: .light),
-    scaffoldBackgroundColor: const Color(0xFFF4F7F7),
-  );
-  static final ThemeData _darkTheme = ThemeData(
-    useMaterial3: true,
-    colorScheme: .fromSeed(seedColor: _seed, brightness: .dark),
-    scaffoldBackgroundColor: const Color(0xFF0B1215),
-  );
+  static final ThemeData _lightTheme = StudioTheme.light();
+  static final ThemeData _darkTheme = StudioTheme.dark();
 
   void _refreshPlatformState() {
     unawaited(ref.read(permissionsVmProvider.notifier).refresh());

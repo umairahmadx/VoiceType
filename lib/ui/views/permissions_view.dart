@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/app_states.dart';
+import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/permissions_vm.dart';
 import '../view_models/providers.dart';
+import '../widgets/studio_components.dart';
 
 class PermissionsView extends ConsumerWidget {
   const PermissionsView({super.key});
@@ -12,181 +14,197 @@ class PermissionsView extends ConsumerWidget {
   static const _items = [
     _PermissionMeta(
       key: PermissionKey.microphone,
-      icon: Icons.mic_rounded,
       title: 'Microphone Access',
       androidPermission: 'RECORD_AUDIO',
-      description:
-          'Captures 16 kHz mono PCM audio for offline TinyASR transcription. Audio is never uploaded anywhere.',
+      description: 'Captures 16 kHz mono audio locally. Never uploaded.',
       requiredForCore: true,
     ),
     _PermissionMeta(
       key: PermissionKey.overlay,
-      icon: Icons.picture_in_picture_alt_rounded,
       title: 'Display Over Other Apps',
       androidPermission: 'SYSTEM_ALERT_WINDOW',
-      description:
-          'Renders the draggable Extension Flow Button so you can tap and speak over WhatsApp, Mail, or any app.',
+      description: 'Shows the single floating mic button above every app.',
       requiredForCore: true,
     ),
     _PermissionMeta(
       key: PermissionKey.ime,
-      icon: Icons.keyboard_alt_rounded,
       title: 'VoiceType Voice Keyboard (IME)',
       androidPermission: 'BIND_INPUT_METHOD',
       description:
-          'Play-Protect-safe keyboard that types spoken TinyASR text directly into any app with zero Accessibility shortcut button.',
+          'Play-Protect-safe direct typing without AccessibilityService.',
       requiredForCore: true,
     ),
     _PermissionMeta(
       key: PermissionKey.notifications,
-      icon: Icons.notifications_active_rounded,
-      title: 'Foreground Service Notification',
+      title: 'Foreground Notification',
       androidPermission: 'POST_NOTIFICATIONS',
-      description:
-          'Keeps the single floating mic bubble alive across all apps on Android 14+ with a clear active-mic indicator.',
+      description: 'Keeps the floating mic active on Android 14+.',
       requiredForCore: false,
     ),
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final s = context.studio;
     final perms = ref.watch(permissionsVmProvider);
     final supportsOverlay =
         ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Permissions'),
-        actions: [
-          if (!supportsOverlay)
-            TextButton.icon(
-              onPressed: () =>
-                  ref.read(permissionsVmProvider.notifier).grantAllDemo(),
-              icon: const Icon(Icons.done_all_rounded, size: 18),
-              label: const Text('Allow All (Demo)'),
-            ),
-        ],
-      ),
+      backgroundColor: s.canvas,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.25),
+                StudioHeaderBar(
+                  indexLabel: '01',
+                  title: 'Permissions',
+                  trailing: Text(
+                    '${perms.grantedCount} / ${_items.length}',
+                    style: StudioTheme.monoStyle.copyWith(
+                      color: perms.allCoreGranted ? s.sage : s.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
                     children: [
-                      Icon(Icons.shield_rounded, color: scheme.primary),
-                      const SizedBox(width: 12),
-                      Expanded(
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF6F5F1),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: s.hairline),
+                          ),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 7.2,
+                            child: Image.asset(
+                              'assets/images/hero_permissions_switch.jpg',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'System access,\nstrictly local.',
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              fontSize: 26,
+                              letterSpacing: -0.9,
+                              height: 1.08,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        supportsOverlay
+                            ? 'Permissions refresh automatically when you return from Settings.'
+                            : 'Preview mode — native Android overlays require the APK.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 18),
+                      StudioGroupLabel(
+                        text: 'Hardware & OS Channels',
+                        trailing: !supportsOverlay
+                            ? GestureDetector(
+                                onTap: () => ref
+                                    .read(permissionsVmProvider.notifier)
+                                    .grantAllDemo(),
+                                child: Text(
+                                  'ALLOW ALL (DEMO)',
+                                  style: StudioTheme.monoStyle.copyWith(
+                                    color: s.vermilion,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
+                      StudioPanel(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '100% On-Device Privacy Guarantee',
-                              style: textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                            for (var i = 0; i < _items.length; i++) ...[
+                              _PermissionRow(
+                                meta: _items[i],
+                                granted: perms.isGranted(_items[i].key),
+                                onGrant: () => ref
+                                    .read(permissionsVmProvider.notifier)
+                                    .request(_items[i].key),
+                                onSwitchIme:
+                                    _items[i].key == PermissionKey.ime &&
+                                            supportsOverlay &&
+                                            perms.ime
+                                        ? () => ref
+                                            .read(
+                                              permissionsVmProvider.notifier,
+                                            )
+                                            .openImePicker()
+                                        : null,
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              supportsOverlay
-                                  ? 'VoiceType refreshes permissions automatically when you return from Settings. Audio never leaves your phone.'
-                                  : 'Running on Web/Desktop preview. Native system-wide overlays run on Android (iOS requires a Custom Keyboard Extension).',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                height: 1.4,
-                              ),
-                            ),
+                              if (i < _items.length - 1)
+                                Divider(height: 1, color: s.hairline),
+                            ],
                           ],
                         ),
                       ),
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: s.ink,
+                            foregroundColor: s.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: () => ref
+                              .read(appStageVmProvider.notifier)
+                              .completePermissions(),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                perms.allCoreGranted
+                                    ? 'Open VoiceType Studio'
+                                    : 'Continue to Studio',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Icon(Icons.arrow_forward_rounded, size: 17),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: TextButton(
+                          onPressed: () => ref
+                              .read(appStageVmProvider.notifier)
+                              .openOnboarding(),
+                          child: Text(
+                            'BACK TO INTRO',
+                            style: StudioTheme.monoStyle.copyWith(
+                              color: s.muted,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text(
-                      'Setup Progress',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${perms.grantedCount} / ${_items.length} granted',
-                      style: textTheme.labelMedium?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: perms.grantedCount / _items.length,
-                    minHeight: 8,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                for (final item in _items) ...[
-                  _PermissionCard(
-                    meta: item,
-                    granted: perms.isGranted(item.key),
-                    onGrant: () =>
-                        ref.read(permissionsVmProvider.notifier).request(item.key),
-                    onSecondaryAction: item.key == PermissionKey.ime &&
-                            supportsOverlay &&
-                            perms.ime
-                        ? () => ref
-                            .read(permissionsVmProvider.notifier)
-                            .openImePicker()
-                        : null,
-                    secondaryLabel:
-                        item.key == PermissionKey.ime ? 'Switch Keyboard' : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 54,
-                  child: FilledButton.icon(
-                    onPressed: () => ref
-                        .read(appStageVmProvider.notifier)
-                        .completePermissions(),
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: Text(
-                      perms.allCoreGranted
-                          ? 'Open VoiceType Studio'
-                          : 'Continue to Studio (Test Mode)',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: TextButton(
-                    onPressed: () =>
-                        ref.read(appStageVmProvider.notifier).openOnboarding(),
-                    child: const Text('Back to Onboarding'),
                   ),
                 ),
               ],
@@ -201,7 +219,6 @@ class PermissionsView extends ConsumerWidget {
 class _PermissionMeta {
   const _PermissionMeta({
     required this.key,
-    required this.icon,
     required this.title,
     required this.androidPermission,
     required this.description,
@@ -209,152 +226,124 @@ class _PermissionMeta {
   });
 
   final PermissionKey key;
-  final IconData icon;
   final String title;
   final String androidPermission;
   final String description;
   final bool requiredForCore;
 }
 
-class _PermissionCard extends StatelessWidget {
-  const _PermissionCard({
+class _PermissionRow extends StatelessWidget {
+  const _PermissionRow({
     required this.meta,
     required this.granted,
     required this.onGrant,
-    this.onSecondaryAction,
-    this.secondaryLabel,
+    this.onSwitchIme,
   });
 
   final _PermissionMeta meta;
   final bool granted;
   final VoidCallback onGrant;
-  final VoidCallback? onSecondaryAction;
-  final String? secondaryLabel;
+  final VoidCallback? onSwitchIme;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: granted
-              ? scheme.primary.withValues(alpha: 0.5)
-              : scheme.outlineVariant,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: granted
-                    ? scheme.primaryContainer
-                    : scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                granted ? Icons.check_rounded : meta.icon,
-                color: granted ? scheme.primary : scheme.onSurfaceVariant,
-              ),
+    final s = context.studio;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          TallyDot(
+            color: granted ? s.sage : s.hairline,
+            size: 8,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  meta.title,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  meta.androidPermission,
+                  style: StudioTheme.monoStyle.copyWith(
+                    color: s.muted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  meta.description,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        meta.title,
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (meta.requiredForCore)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            'Required',
-                            style: textTheme.labelSmall?.copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
+          ),
+          const SizedBox(width: 10),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (granted)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    meta.androidPermission,
-                    style: textTheme.labelSmall?.copyWith(
-                      fontFamily: 'monospace',
-                      color: scheme.onSurfaceVariant,
+                  decoration: BoxDecoration(
+                    color: s.sageSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'ON',
+                    style: StudioTheme.monoStyle.copyWith(
+                      color: s.sage,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    meta.description,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      height: 1.38,
+                )
+              else
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: s.ink,
+                    side: BorderSide(color: s.ink.withValues(alpha: 0.3)),
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (onSecondaryAction != null && secondaryLabel != null)
-                          OutlinedButton.icon(
-                            onPressed: onSecondaryAction,
-                            icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                            label: Text(secondaryLabel!),
-                          ),
-                        if (granted)
-                          Chip(
-                            avatar: Icon(
-                              Icons.verified_rounded,
-                              size: 16,
-                              color: scheme.primary,
-                            ),
-                            label: const Text('Granted'),
-                            visualDensity: VisualDensity.compact,
-                          )
-                        else
-                          FilledButton.tonal(
-                            onPressed: onGrant,
-                            child: const Text('Grant Permission'),
-                          ),
-                      ],
+                  onPressed: onGrant,
+                  child: const Text(
+                    'Enable',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              if (onSwitchIme != null) ...[
+                const SizedBox(height: 6),
+                GestureDetector(
+                  onTap: onSwitchIme,
+                  child: Text(
+                    'SWITCH KB',
+                    style: StudioTheme.monoStyle.copyWith(
+                      color: s.vermilion,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
-        ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }

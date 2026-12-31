@@ -46,7 +46,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B1215"))
+            setBackgroundColor(Color.parseColor("#0E0E0D"))
             setPadding(pad, pad, pad, (18 * density).toInt())
         }
 
@@ -60,27 +60,28 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
 
         val badge = TextView(this).apply {
             text = langCode.uppercase()
-            setTextColor(Color.parseColor("#99F6E4"))
-            textSize = 12f
+            setTextColor(Color.parseColor("#F4F3EE"))
+            textSize = 11f
             setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
             background = GradientDrawable().apply {
                 cornerRadius = 999f
-                setColor(Color.parseColor("#134E4A"))
+                setColor(Color.parseColor("#1F1F1C"))
+                setStroke((1 * density).toInt(), Color.parseColor("#2B2A25"))
             }
         }
         header.addView(badge)
 
         statusText = TextView(this).apply {
             text = "  Tap mic to dictate offline"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 13f
+            setTextColor(Color.parseColor("#969288"))
+            textSize = 12.5f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         header.addView(statusText)
 
         val switchBtn = Button(this).apply {
             text = "KB"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#F4F3EE"))
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -98,9 +99,13 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
 
         val backspaceBtn = Button(this).apply {
             text = "⌫"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1E293B"))
+            textSize = 19f
+            setTextColor(Color.parseColor("#F4F3EE"))
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * density
+                setColor(Color.parseColor("#1F1F1C"))
+                setStroke((1 * density).toInt(), Color.parseColor("#2B2A25"))
+            }
             setOnClickListener {
                 currentInputConnection?.deleteSurroundingText(1, 0)
             }
@@ -108,7 +113,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
         controls.addView(
             backspaceBtn,
             LinearLayout.LayoutParams((64 * density).toInt(), (52 * density).toInt()).apply {
-                marginEnd = (16 * density).toInt()
+                marginEnd = (18 * density).toInt()
             },
         )
 
@@ -118,7 +123,8 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
             setColorFilter(Color.WHITE)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0D9488"))
+                setColor(Color.parseColor("#E6482E"))
+                setStroke((2 * density).toInt(), Color.parseColor("#2B2A25"))
             }
             contentDescription = "VoiceType Mic"
             setOnClickListener { toggleDictation() }
@@ -127,9 +133,13 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
 
         val enterBtn = Button(this).apply {
             text = "↵"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1E293B"))
+            textSize = 19f
+            setTextColor(Color.parseColor("#F4F3EE"))
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * density
+                setColor(Color.parseColor("#1F1F1C"))
+                setStroke((1 * density).toInt(), Color.parseColor("#2B2A25"))
+            }
             setOnClickListener {
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             }
@@ -137,7 +147,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
         controls.addView(
             enterBtn,
             LinearLayout.LayoutParams((64 * density).toInt(), (52 * density).toInt()).apply {
-                marginStart = (16 * density).toInt()
+                marginStart = (18 * density).toInt()
             },
         )
 
@@ -179,10 +189,14 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
     }
 
     private fun updateMicVisual(recording: Boolean) {
-        val color = if (recording) "#E11D48" else "#0D9488"
-        (micButton?.background as? GradientDrawable)?.setColor(Color.parseColor(color))
+        val color = if (recording) "#FF5A3D" else "#E6482E"
+        val stroke = if (recording) "#FBECE9" else "#2B2A25"
+        (micButton?.background as? GradientDrawable)?.apply {
+            setColor(Color.parseColor(color))
+            setStroke((2 * resources.displayMetrics.density).toInt(), Color.parseColor(stroke))
+        }
         statusText?.text = if (recording) {
-            "  Listening offline..."
+            "  REC · Listening offline..."
         } else {
             "  Tap mic to dictate offline"
         }

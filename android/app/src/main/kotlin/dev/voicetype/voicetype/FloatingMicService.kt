@@ -238,8 +238,8 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(if (isRecording) "#E11D48" else "#0D9488"))
-                setStroke((2 * density).toInt(), Color.parseColor("#99F6E4"))
+                setColor(Color.parseColor(if (isRecording) "#E6482E" else "#121210"))
+                setStroke((1.5f * density).toInt(), Color.parseColor(if (isRecording) "#FBECE9" else "#3A3934"))
             }
             elevation = 12 * density
             contentDescription = bubbleContentDescription()
@@ -420,8 +420,13 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
     }
 
     private fun updateBubbleVisual(view: ImageView) {
-        val color = if (isRecording) "#E11D48" else "#0D9488"
-        (view.background as? GradientDrawable)?.setColor(Color.parseColor(color))
+        val density = resources.displayMetrics.density
+        val color = if (isRecording) "#E6482E" else "#121210"
+        val stroke = if (isRecording) "#FBECE9" else "#3A3934"
+        (view.background as? GradientDrawable)?.apply {
+            setColor(Color.parseColor(color))
+            setStroke((1.5f * density).toInt(), Color.parseColor(stroke))
+        }
         view.contentDescription = bubbleContentDescription()
     }
 

@@ -6,16 +6,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/app_states.dart';
 import '../../domain/language_pack.dart';
 import '../../domain/tinyasr_catalog.dart';
+import '../theme/studio_theme.dart';
 import '../view_models/dictation_vm.dart';
 import '../view_models/overlay_vm.dart';
 import '../view_models/packs_vm.dart';
 import '../view_models/settings_vm.dart';
+import 'studio_components.dart';
 import 'waveform_visualizer.dart';
 
-/// Draggable in-app simulation of the Android floating Extension Flow Button.
-///
-/// Properly clamps BOTH collapsed bubble and expanded 224px pill within the
-/// real viewport size on rotation/resize (no hardcoded 2000px cap).
+/// Draggable Web/Desktop preview puck styled to match the Android overlay
+/// (matte obsidian + Signal Vermilion tally dot).
 class FloatingBubbleSimulator extends ConsumerStatefulWidget {
   const FloatingBubbleSimulator({super.key});
 
@@ -26,9 +26,9 @@ class FloatingBubbleSimulator extends ConsumerStatefulWidget {
 
 class _FloatingBubbleSimulatorState
     extends ConsumerState<FloatingBubbleSimulator> {
-  static const double _pillWidth = 224;
-  static const double _pillMinHeight = 168;
-  static const double _margin = 12;
+  static const double _pillWidth = 220;
+  static const double _pillMinHeight = 160;
+  static const double _margin = 14;
 
   Offset? _position;
   bool _expanded = false;
@@ -65,7 +65,7 @@ class _FloatingBubbleSimulatorState
     final injectedPreview =
         ref.watch(dictationVmProvider.select((s) => s.injectedPreviewText));
 
-    final scheme = Theme.of(context).colorScheme;
+    final s = context.studio;
     final screen = MediaQuery.sizeOf(context);
     final widgetWidth = _expanded ? _pillWidth : config.sizeDp;
     final widgetHeight = _expanded ? _pillMinHeight : config.sizeDp;
@@ -118,14 +118,14 @@ class _FloatingBubbleSimulatorState
             child: _expanded
                 ? _buildExpandedPill(
                     context,
-                    scheme: scheme,
+                    s: s,
                     lang: lang,
                     isListening: isListening,
                     audioLevel: audioLevel,
                     injectedPreview: injectedPreview,
                   )
                 : _buildBubbleButton(
-                    scheme: scheme,
+                    s: s,
                     size: config.sizeDp,
                     isListening: isListening,
                   ),
@@ -136,7 +136,7 @@ class _FloatingBubbleSimulatorState
   }
 
   Widget _buildBubbleButton({
-    required ColorScheme scheme,
+    required StudioPalette s,
     required double size,
     required bool isListening,
   }) {
@@ -153,30 +153,23 @@ class _FloatingBubbleSimulatorState
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: LinearGradient(
-            colors: isListening
-                ? [const Color(0xFFE11D48), const Color(0xFFBE123C)]
-                : [scheme.primary, const Color(0xFF0F766E)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: isListening ? s.vermilion : s.ink,
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.7),
-            width: 2,
+            color: Colors.white.withValues(alpha: 0.2),
+            width: 1.5,
           ),
           boxShadow: [
             BoxShadow(
-              color: (isListening ? const Color(0xFFE11D48) : scheme.primary)
-                  .withValues(alpha: 0.42),
+              color: Colors.black.withValues(alpha: 0.24),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
           ],
         ),
         child: Icon(
-          isListening ? Icons.graphic_eq_rounded : Icons.mic_rounded,
+          isListening ? Icons.stop_rounded : Icons.mic_rounded,
           color: Colors.white,
-          size: size * 0.48,
+          size: size * 0.44,
         ),
       ),
     );
@@ -184,24 +177,24 @@ class _FloatingBubbleSimulatorState
 
   Widget _buildExpandedPill(
     BuildContext context, {
-    required ColorScheme scheme,
+    required StudioPalette s,
     required SupportedLanguage lang,
     required bool isListening,
     required double audioLevel,
     required String injectedPreview,
   }) {
-    final code = lang.code;
-    final isRtl = lang.isRtl;
     return Container(
       width: _pillWidth,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
+        color: s.scopeBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isListening ? s.vermilion : const Color(0xFF2E2E2A),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
+            color: Colors.black.withValues(alpha: 0.28),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -212,34 +205,21 @@ class _FloatingBubbleSimulatorState
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  code.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
+              TallyDot(color: isListening ? s.vermilion : s.sage, size: 6),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  isListening ? 'Listening offline...' : 'Ready to type',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                  overflow: TextOverflow.ellipsis,
+              Text(
+                lang.code.toUpperCase(),
+                style: StudioTheme.monoStyle.copyWith(
+                  color: Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+              const Spacer(),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                iconSize: 18,
+                iconSize: 16,
+                color: const Color(0xFF9A968C),
                 onPressed: () => setState(() => _expanded = false),
                 icon: const Icon(Icons.close_fullscreen_rounded),
                 tooltip: 'Collapse',
@@ -251,8 +231,8 @@ class _FloatingBubbleSimulatorState
             level: audioLevel,
             isActive: isListening,
             barCount: 16,
-            height: 28,
-            color: isListening ? const Color(0xFFE11D48) : scheme.primary,
+            height: 26,
+            color: isListening ? s.vermilion : Colors.white,
           ),
           if (injectedPreview.isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -260,38 +240,44 @@ class _FloatingBubbleSimulatorState
               injectedPreview,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-              style: Theme.of(context).textTheme.bodySmall,
+              textDirection: lang.isRtl ? TextDirection.rtl : TextDirection.ltr,
+              style: const TextStyle(color: Colors.white70, fontSize: 11.5),
             ),
           ],
           const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
-                child: FilledButton.tonalIcon(
+                child: FilledButton(
                   style: FilledButton.styleFrom(
+                    backgroundColor: isListening ? s.vermilion : Colors.white,
+                    foregroundColor: isListening ? Colors.white : s.scopeBg,
                     visualDensity: VisualDensity.compact,
-                    backgroundColor: isListening
-                        ? const Color(0xFFE11D48).withValues(alpha: 0.16)
-                        : scheme.primaryContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   onPressed: () => ref
                       .read(dictationVmProvider.notifier)
                       .toggle(injectIntoTarget: true),
-                  icon: Icon(
-                    isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                    size: 16,
+                  child: Text(
+                    isListening ? 'STOP' : 'SPEAK',
+                    style: StudioTheme.monoStyle.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                  label: Text(isListening ? 'Stop' : 'Speak'),
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton.filledTonal(
+              IconButton(
                 visualDensity: VisualDensity.compact,
-                onPressed: () =>
-                    ref.read(overlayVmProvider.notifier).setSimulatorVisible(false),
-                icon: const Icon(Icons.visibility_off_rounded, size: 16),
-                tooltip: 'Hide bubble',
+                color: const Color(0xFF9A968C),
+                onPressed: () => ref
+                    .read(overlayVmProvider.notifier)
+                    .setSimulatorVisible(false),
+                icon: const Icon(Icons.close_rounded, size: 17),
+                tooltip: 'Hide',
               ),
             ],
           ),
