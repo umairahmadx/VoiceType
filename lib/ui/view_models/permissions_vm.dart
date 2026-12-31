@@ -26,17 +26,21 @@ class PermissionsViewModel extends Notifier<PermissionStatusState> {
     state = switch (key) {
       PermissionKey.microphone => state.copyWith(microphone: granted),
       PermissionKey.overlay => state.copyWith(overlay: granted),
-      PermissionKey.accessibility => state.copyWith(accessibility: granted),
+      PermissionKey.ime => state.copyWith(ime: granted),
       PermissionKey.notifications => state.copyWith(notifications: granted),
     };
     return granted;
+  }
+
+  Future<bool> openImePicker() {
+    return ref.read(overlayRepositoryProvider).openImePicker();
   }
 
   void grantAllDemo() {
     state = const PermissionStatusState(
       microphone: true,
       overlay: true,
-      accessibility: true,
+      ime: true,
       notifications: true,
     );
   }

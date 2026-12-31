@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -24,22 +25,17 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 /**
- * Foreground service drawing the draggable Extension Flow Button over other apps.
+ * Single system-wide draggable floating mic bubble over other apps.
  *
- * Verified fixes (Goldfish v2):
- * - `START_NOT_STICKY` + immediate `isRunning = false` + `stopping` guard on `ACTION_STOP`.
- * - Checks `RECORD_AUDIO` and `promoteForeground()` return value BEFORE flipping `isRecording`
- *   red or emitting `"start"`.
- * - `WindowMetrics` + `WindowInsets` clamping on API 30+ (safe around cutouts/nav bars).
- * - Only calls `updateViewLayout` during drag after exceeding `scaledTouchSlop`.
- * - Catches `IllegalArgumentException`, `SecurityException`, and `BadTokenException`.
- * - Updates `contentDescription` on recording toggle.
+ * Calls [TinyAsrEngineManager] directly so real offline voice-to-text works
+ * over WhatsApp, Chrome, Notes, etc. even when MainActivity is closed!
  */
-class FloatingMicService : Service() {
+class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
 
     private lateinit var windowManager: WindowManager
     private var bubbleView: ImageView? = null
@@ -58,6 +54,7 @@ class FloatingMicService : Service() {
         stopping = false
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
+        TinyAsrEngineManager.addListener(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -71,13 +68,9 @@ class FloatingMicService : Service() {
             ACTION_STOP -> {
                 stopping = true
                 isRunning = false
+                TinyAsrEngineManager.stop()
                 MainActivity.emitOverlayEvent(mapOf("event" to "hidden"))
                 stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_SYNC_RECORDING -> {
-                val nextRecording = intent.getBooleanExtra(EXTRA_IS_RECORDING, false)
-                applyRecordingState(nextRecording, emitEvent = false)
                 return START_NOT_STICKY
             }
             ACTION_UPDATE_CONFIG -> {
@@ -107,7 +100,7 @@ class FloatingMicService : Service() {
         snapToEdge = intent.getBooleanExtra(EXTRA_SNAP_TO_EDGE, true)
         activeLanguage = intent.getStringExtra(EXTRA_LANGUAGE) ?: "en"
 
-        if (!promoteForeground(recording = false)) {
+        if (!promoteForeground(recording = TinyAsrEngineManager.isRecording())) {
             isRunning = false
             stopSelf()
             return START_NOT_STICKY
@@ -157,28 +150,67 @@ class FloatingMicService : Service() {
         }
     }
 
-    private fun applyRecordingState(recording: Boolean, emitEvent: Boolean) {
-        if (stopping || isRecording == recording) return
-        if (recording && !hasRecordAudio()) {
-            MainActivity.emitOverlayEvent(
-                mapOf("event" to "error", "message" to "Microphone permission is required to record."),
-            )
+    private fun toggleRecordingFromBubble() {
+        if (TinyAsrEngineManager.isRecording()) {
+            TinyAsrEngineManager.stop()
             return
         }
-        if (!promoteForeground(recording = recording)) {
+        if (!hasRecordAudio()) {
+            Toast.makeText(this, "Grant Microphone permission in VoiceType first.", Toast.LENGTH_SHORT).show()
             return
         }
-        isRecording = recording
+        if (!promoteForeground(recording = true)) {
+            return
+        }
+        val prefs = getSharedPreferences("voicetype_prefs", Context.MODE_PRIVATE)
+        val packId = prefs.getString("active_pack_id", "en-ru-uk") ?: "en-ru-uk"
+        val lang = prefs.getString("active_language", activeLanguage) ?: activeLanguage
+        val beam = prefs.getInt("beam_width", 4)
+        val lowCpu = prefs.getBoolean("low_cpu", false)
+        val tinyPar = prefs.getBoolean("use_tinypar", true)
+        val threads = prefs.getInt("cpu_threads", 2)
+        val ctxHint = prefs.getString("context_biasing", null)
+
+        val started = TinyAsrEngineManager.start(
+            context = this,
+            packId = packId,
+            languageCode = lang,
+            beamWidth = beam,
+            lowCpu = lowCpu,
+            useTinyPar = tinyPar,
+            cpuThreads = threads,
+            contextHint = ctxHint,
+            commitToTarget = true,
+        )
+        if (!started) {
+            promoteForeground(recording = false)
+        }
+    }
+
+    override fun onRecordingStateChanged(isRecording: Boolean, languageCode: String) {
+        if (stopping) return
+        this.isRecording = isRecording
+        this.activeLanguage = languageCode
+        promoteForeground(recording = isRecording)
         bubbleView?.let { updateBubbleVisual(it) }
         updateNotification()
-        if (emitEvent) {
-            MainActivity.emitOverlayEvent(
-                mapOf(
-                    "event" to if (recording) "start" else "stop",
-                    "language" to activeLanguage,
-                ),
-            )
-        }
+    }
+
+    override fun onEvents(jsonEvents: String, audioLevel: Float, languageCode: String) {
+        // Forwarded directly to Flutter by TinyAsrEngineManager.
+    }
+
+    override fun onCommittedTextDelta(delta: String, languageCode: String) {
+        // Committed directly to active VoiceTypeInputMethodService or copied on finish.
+    }
+
+    override fun onError(message: String) {
+        if (stopping) return
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        isRecording = false
+        promoteForeground(recording = false)
+        bubbleView?.let { updateBubbleVisual(it) }
+        updateNotification()
     }
 
     private fun showOrUpdateBubble() {
@@ -195,7 +227,7 @@ class FloatingMicService : Service() {
         val view = object : ImageView(this) {
             override fun performClick(): Boolean {
                 super.performClick()
-                applyRecordingState(recording = !isRecording, emitEvent = true)
+                toggleRecordingFromBubble()
                 return true
             }
         }.apply {
@@ -450,7 +482,7 @@ class FloatingMicService : Service() {
             "VoiceType ready offline"
         }
         val text = if (recordingOverride) {
-            "Tap the bubble to finish dictating"
+            "Speak now — tap bubble to finish"
         } else {
             "Tap the floating button to dictate ($activeLanguage)"
         }
@@ -469,6 +501,7 @@ class FloatingMicService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        TinyAsrEngineManager.removeListener(this)
         if (isAttached) {
             bubbleView?.let {
                 try {
@@ -497,12 +530,10 @@ class FloatingMicService : Service() {
         const val ACTION_START = "dev.voicetype.voicetype.ACTION_START"
         const val ACTION_STOP = "dev.voicetype.voicetype.ACTION_STOP"
         const val ACTION_UPDATE_CONFIG = "dev.voicetype.voicetype.ACTION_UPDATE_CONFIG"
-        const val ACTION_SYNC_RECORDING = "dev.voicetype.voicetype.ACTION_SYNC_RECORDING"
 
         const val EXTRA_SIZE_DP = "sizeDp"
         const val EXTRA_OPACITY = "opacity"
         const val EXTRA_SNAP_TO_EDGE = "snapToEdge"
         const val EXTRA_LANGUAGE = "languageCode"
-        const val EXTRA_IS_RECORDING = "isRecording"
     }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import '../view_models/dictation_vm.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/overlay_vm.dart';
 import '../view_models/packs_vm.dart';
+import '../view_models/permissions_vm.dart';
 import '../view_models/providers.dart';
 import '../view_models/settings_vm.dart';
 import '../widgets/waveform_visualizer.dart';
@@ -60,12 +63,24 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
     final packs = ref.watch(packsVmProvider);
     final settings = ref.watch(settingsVmProvider);
     final overlay = ref.watch(overlayVmProvider);
-    final runtime = ref.watch(speechRuntimeProvider);
+    final nativeStatus = ref.watch(nativeEngineStatusProvider);
+    final supportsOverlay =
+        ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
 
     final lang = TinyAsrCatalog.languageByCode(packs.activeLanguageCode);
     final pack = TinyAsrCatalog.packById(lang.packId);
+    final packInstalled = packs.isInstalled(pack.id);
+    final packProgress = packs.downloadProgress[pack.id];
+    final packError = packs.downloadErrors[pack.id];
+
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+
+    final runtimeBadgeLabel = !supportsOverlay
+        ? 'Android APK required for live mic'
+        : nativeStatus.loaded
+            ? 'TinyASR Native v${nativeStatus.version} (Offline)'
+            : (nativeStatus.error ?? 'Checking native engine...');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
@@ -96,17 +111,21 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _StatusBadge(
-                      icon: Icons.offline_pin_rounded,
-                      label: runtime.runtimeLabel,
-                      color: runtime.isNativeLinked
+                      icon: nativeStatus.loaded
+                          ? Icons.verified_rounded
+                          : Icons.offline_pin_rounded,
+                      label: runtimeBadgeLabel,
+                      color: nativeStatus.loaded
                           ? scheme.primary
                           : scheme.tertiary,
                     ),
                     _StatusBadge(
-                      icon: Icons.memory_rounded,
+                      icon: packInstalled
+                          ? Icons.cloud_done_rounded
+                          : Icons.cloud_download_outlined,
                       label:
                           '${pack.sizeMiB.toStringAsFixed(1)} MiB · ${pack.id}',
-                      color: scheme.secondary,
+                      color: packInstalled ? scheme.secondary : scheme.error,
                     ),
                     if (settings.engine.autoDetectLanguage)
                       _StatusBadge(
@@ -119,6 +138,88 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                if (!packInstalled) ...[
+                  Card(
+                    elevation: 0,
+                    color: scheme.errorContainer.withValues(alpha: 0.45),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: scheme.error.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.download_for_offline_rounded,
+                                  color: scheme.error),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '${pack.fileName} not downloaded yet',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Download the real offline TinyASR model (~${pack.sizeMiB.toStringAsFixed(0)} MiB) + Silero VAD (~1.8 MiB) from Hugging Face before dictating.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          if (packError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              packError,
+                              style: textTheme.bodySmall
+                                  ?.copyWith(color: scheme.error),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          if (packProgress != null) ...[
+                            LinearProgressIndicator(value: packProgress),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Downloading & extracting... ${(packProgress * 100).round()}%',
+                                  style: textTheme.labelSmall,
+                                ),
+                                TextButton(
+                                  onPressed: () => ref
+                                      .read(packsVmProvider.notifier)
+                                      .cancelDownload(pack.id),
+                                  child: const Text('Cancel'),
+                                ),
+                              ],
+                            ),
+                          ] else
+                            FilledButton.icon(
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(packsVmProvider.notifier)
+                                    .downloadPack(pack.id),
+                              ),
+                              icon: const Icon(Icons.download_rounded),
+                              label: Text(
+                                'Download ${pack.id} (${pack.sizeMiB.toStringAsFixed(1)} MiB)',
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 Card(
                   elevation: 0,
                   color: scheme.surfaceContainerLow,
@@ -172,7 +273,7 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                           children: [
                             Text(
                               dictation.isListening
-                                  ? 'Streaming 2-Pass Decode...'
+                                  ? 'Listening (Live 2-Pass)...'
                                   : 'Voice Test Studio',
                               style: textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
@@ -254,8 +355,10 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                         const SizedBox(height: 12),
                         Text(
                           dictation.isListening
-                              ? 'Tap to stop (beam=${settings.engine.beamWidth})'
-                              : 'Tap to speak & test ${lang.name}',
+                              ? 'Speak now — tap to stop (beam=${settings.engine.beamWidth})'
+                              : packInstalled
+                                  ? 'Tap to speak in ${lang.name}'
+                                  : 'Download ${pack.id} pack above to start',
                           style: textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -274,7 +377,7 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Sample phrase (${lang.code}):',
+                                'Try saying in ${lang.name} (${lang.code}):',
                                 style: textTheme.labelSmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w700,
@@ -377,7 +480,7 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                           child: dictation.committedText.isEmpty &&
                                   dictation.partialText.isEmpty
                               ? Text(
-                                  'Tap the mic button above or launch the floating Extension Flow Button to watch streaming partial & committed text appear here with punctuation and timestamps.',
+                                  'Your real spoken words appear here live as TinyASR decodes 16 kHz microphone audio on-device.',
                                   style: textTheme.bodyMedium?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),
@@ -463,60 +566,91 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                         Row(
                           children: [
                             Icon(
-                              Icons.chat_bubble_outline_rounded,
+                              Icons.picture_in_picture_alt_rounded,
                               size: 18,
                               color: scheme.primary,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Floating Extension Button Target Box',
+                                supportsOverlay
+                                    ? 'Floating Mic Over Other Apps'
+                                    : 'Floating Extension Button Preview',
                                 style: textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                             Switch(
-                              value: overlay.mode == OverlayMode.simulator,
-                              onChanged: (v) => ref
-                                  .read(overlayVmProvider.notifier)
-                                  .setSimulatorVisible(v),
+                              value: supportsOverlay
+                                  ? overlay.mode == OverlayMode.systemOverlay
+                                  : overlay.mode == OverlayMode.simulator,
+                              onChanged: overlay.isTransitioning
+                                  ? null
+                                  : (v) {
+                                      if (supportsOverlay) {
+                                        unawaited(
+                                          ref
+                                              .read(overlayVmProvider.notifier)
+                                              .setEnabled(v),
+                                        );
+                                      } else {
+                                        ref
+                                            .read(overlayVmProvider.notifier)
+                                            .setSimulatorVisible(v);
+                                      }
+                                    },
                             ),
                           ],
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Toggle the floating bubble on, drag it to either screen edge, tap it, and watch incremental word deltas type cleanly into this box.',
+                          supportsOverlay
+                              ? 'Single system-wide Android overlay that stays visible when you switch to WhatsApp, Chrome, or Notes.'
+                              : 'Toggle the draggable bubble preview on Web/Desktop.',
                           style: textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _mockFieldController,
-                          maxLines: 3,
-                          textDirection: lang.isRtl
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          onChanged: (value) => ref
-                              .read(dictationVmProvider.notifier)
-                              .setInjectedPreviewManually(value),
-                          decoration: InputDecoration(
-                            hintText:
-                                'Transcribed text from the floating button types here...',
-                            filled: true,
-                            fillColor: scheme.surface,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                        if (supportsOverlay) ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: () => unawaited(
+                              ref
+                                  .read(permissionsVmProvider.notifier)
+                                  .openImePicker(),
                             ),
-                            suffixIcon: IconButton(
-                              onPressed: () => ref
-                                  .read(dictationVmProvider.notifier)
-                                  .clearInjectedPreview(),
-                              icon: const Icon(Icons.clear_rounded),
+                            icon: const Icon(Icons.keyboard_alt_outlined),
+                            label: const Text('Switch Keyboard to VoiceType'),
+                          ),
+                        ],
+                        if (!supportsOverlay) ...[
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _mockFieldController,
+                            maxLines: 3,
+                            textDirection: lang.isRtl
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            onChanged: (value) => ref
+                                .read(dictationVmProvider.notifier)
+                                .setInjectedPreviewManually(value),
+                            decoration: InputDecoration(
+                              hintText: 'Preview transcript text appears here...',
+                              filled: true,
+                              fillColor: scheme.surface,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              suffixIcon: IconButton(
+                                onPressed: () => ref
+                                    .read(dictationVmProvider.notifier)
+                                    .clearInjectedPreview(),
+                                icon: const Icon(Icons.clear_rounded),
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 12),
                         TextField(
                           controller: _contextController,
@@ -541,13 +675,6 @@ class _TestLabViewState extends ConsumerState<TestLabView> {
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            FilterChip(
-                              selected: settings.engine.autoDetectLanguage,
-                              onSelected: (v) => ref
-                                  .read(settingsVmProvider.notifier)
-                                  .setAutoDetectLanguage(v),
-                              label: const Text('Auto-detect (tinylid)'),
-                            ),
                             FilterChip(
                               selected: settings.engine.useTinyPar,
                               onSelected: (v) => ref

@@ -9,6 +9,17 @@ class TinyAsrCatalog {
   static const double tinyparSizeMiB = 0.7;
   static const double sileroVadSizeMiB = 1.8;
 
+  static const String sileroVadFileName = 'silero_vad.onnx';
+  static const String sileroVadUrl =
+      'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz';
+  static const String tinyparFileName = 'tinypar.tpar';
+  static const String tinyparUrl =
+      'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinypar.tpar.gz';
+  static const String tinylidFileName = 'tinylid.bin';
+  static const String tinylidUrl =
+      'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinylid.bin.gz';
+
+
   static const List<LanguagePack> packs = [
     LanguagePack(
       id: 'en-ru-uk',
@@ -70,15 +81,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'hi-ur-mr',
-      fileName: 'hi-ur-mr.tzf.gz',
+      id: 'hi-mr-ur',
+      fileName: 'hi-mr-ur.tzf.gz',
       sizeMiB: 30.4,
       languages: [
         SupportedLanguage(
           code: 'hi',
           name: 'Hindi',
           nativeName: 'हिन्दी',
-          packId: 'hi-ur-mr',
+          packId: 'hi-mr-ur',
           region: LanguageRegion.southAsian,
           samplePhrase:
               'नमस्ते! यह ऐप बिना इंटरनेट के मेरी आवाज़ को सीधे टेक्स्ट में बदल देता है।',
@@ -96,7 +107,7 @@ class TinyAsrCatalog {
           code: 'ur',
           name: 'Urdu',
           nativeName: 'اردو',
-          packId: 'hi-ur-mr',
+          packId: 'hi-mr-ur',
           region: LanguageRegion.southAsian,
           isRtl: true,
           samplePhrase:
@@ -113,7 +124,7 @@ class TinyAsrCatalog {
           code: 'mr',
           name: 'Marathi',
           nativeName: 'मराठी',
-          packId: 'hi-ur-mr',
+          packId: 'hi-mr-ur',
           region: LanguageRegion.southAsian,
           samplePhrase:
               'नमस्कार! माझा आवाज थेट ऑफलाइन मजकुरात रूपांतरित होत आहे.',
@@ -128,15 +139,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'es-pt-it',
-      fileName: 'es-pt-it.tzf.gz',
+      id: 'en-es-it-pt',
+      fileName: 'en-es-it-pt.tzf.gz',
       sizeMiB: 30.7,
       languages: [
         SupportedLanguage(
           code: 'es',
           name: 'Spanish',
           nativeName: 'Español',
-          packId: 'es-pt-it',
+          packId: 'en-es-it-pt',
           region: LanguageRegion.european,
           samplePhrase:
               'Hola, estoy probando el dictado sin conexión en cualquier aplicación.',
@@ -154,7 +165,7 @@ class TinyAsrCatalog {
           code: 'pt',
           name: 'Portuguese',
           nativeName: 'Português',
-          packId: 'es-pt-it',
+          packId: 'en-es-it-pt',
           region: LanguageRegion.european,
           samplePhrase:
               'Olá! Este botão flutuante transcreve minha voz diretamente sem internet.',
@@ -172,7 +183,7 @@ class TinyAsrCatalog {
           code: 'it',
           name: 'Italian',
           nativeName: 'Italiano',
-          packId: 'es-pt-it',
+          packId: 'en-es-it-pt',
           region: LanguageRegion.european,
           samplePhrase:
               'Ciao! Il riconoscimento vocale funziona offline sul mio telefono.',
@@ -395,15 +406,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'te-ta-kn-ml',
-      fileName: 'te-ta-kn-ml.tzf.gz',
+      id: 'ta-te-kn-ml',
+      fileName: 'ta-te-kn-ml.tzf.gz',
       sizeMiB: 37.0,
       languages: [
         SupportedLanguage(
           code: 'te',
           name: 'Telugu',
           nativeName: 'తెలుగు',
-          packId: 'te-ta-kn-ml',
+          packId: 'ta-te-kn-ml',
           region: LanguageRegion.southAsian,
           samplePhrase: 'నమస్కారం! ఈ ఆఫ్‌లైన్ వాయిస్ టైపింగ్ యాప్ చాలా వేగంగా పని చేస్తుంది.',
           benchmark: BenchmarkScore(
@@ -418,7 +429,7 @@ class TinyAsrCatalog {
           code: 'ta',
           name: 'Tamil',
           nativeName: 'தமிழ்',
-          packId: 'te-ta-kn-ml',
+          packId: 'ta-te-kn-ml',
           region: LanguageRegion.southAsian,
           samplePhrase: 'வணக்கம்! இணையம் இல்லாமல் குரல் தட்டச்சு செய்கிறேன்.',
           benchmark: BenchmarkScore(
@@ -433,7 +444,7 @@ class TinyAsrCatalog {
           code: 'kn',
           name: 'Kannada',
           nativeName: 'ಕನ್ನಡ',
-          packId: 'te-ta-kn-ml',
+          packId: 'ta-te-kn-ml',
           region: LanguageRegion.southAsian,
           samplePhrase: 'ನಮಸ್ಕಾರ! ಈ ಆಫ್‌ಲೈನ್ ಧ್ವನಿ ಟೈಪಿಂಗ್ ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ.',
           benchmark: BenchmarkScore(
@@ -446,7 +457,7 @@ class TinyAsrCatalog {
           code: 'ml',
           name: 'Malayalam',
           nativeName: 'മലയാളം',
-          packId: 'te-ta-kn-ml',
+          packId: 'ta-te-kn-ml',
           region: LanguageRegion.southAsian,
           samplePhrase: 'നമസ്കാരം! ഇന്റർനെറ്റ് ഇല്ലാതെ ശബ്ദം ടെക്സ്റ്റായി മാറുന്നു.',
           benchmark: BenchmarkScore(
@@ -588,15 +599,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'pa-si-gu-or-as',
-      fileName: 'pa-si-gu-or-as.tzf.gz',
+      id: 'gu-bn-pa-si-or-as',
+      fileName: 'gu-bn-pa-si-or-as.tzf.gz',
       sizeMiB: 36.5,
       languages: [
         SupportedLanguage(
           code: 'pa',
           name: 'Punjabi',
           nativeName: 'ਪੰਜਾਬੀ',
-          packId: 'pa-si-gu-or-as',
+          packId: 'gu-bn-pa-si-or-as',
           region: LanguageRegion.southAsian,
           samplePhrase: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਇਹ ਐਪ ਬਿਨਾਂ ਇੰਟਰਨੈੱਟ ਦੇ ਲਿਖਦੀ ਹੈ।',
           benchmark: BenchmarkScore(
@@ -611,7 +622,7 @@ class TinyAsrCatalog {
           code: 'si',
           name: 'Sinhala',
           nativeName: 'සිංහල',
-          packId: 'pa-si-gu-or-as',
+          packId: 'gu-bn-pa-si-or-as',
           region: LanguageRegion.southAsian,
           samplePhrase: 'ආයුබෝවන්! අන්තර්ජාලය නැතිව හඬ පෙළ බවට පත් වේ.',
         ),
@@ -619,7 +630,7 @@ class TinyAsrCatalog {
           code: 'gu',
           name: 'Gujarati',
           nativeName: 'ગુજરાતી',
-          packId: 'pa-si-gu-or-as',
+          packId: 'gu-bn-pa-si-or-as',
           region: LanguageRegion.southAsian,
           samplePhrase: 'નમસ્તે! આ ઑફલાઇન વૉઇસ ટાઇપિંગ ખૂબ ઝડપી છે.',
           benchmark: BenchmarkScore(
@@ -632,7 +643,7 @@ class TinyAsrCatalog {
           code: 'or',
           name: 'Odia',
           nativeName: 'ଓଡ଼ିଆ',
-          packId: 'pa-si-gu-or-as',
+          packId: 'gu-bn-pa-si-or-as',
           region: LanguageRegion.southAsian,
           samplePhrase: 'ନମସ୍କାର! ଏହା ଇଣ୍ଟରନେଟ ବିନା କଥାକୁ ଲେଖାରେ ବଦଳାଏ।',
           benchmark: BenchmarkScore(
@@ -647,7 +658,7 @@ class TinyAsrCatalog {
           code: 'as',
           name: 'Assamese',
           nativeName: 'অসমীয়া',
-          packId: 'pa-si-gu-or-as',
+          packId: 'gu-bn-pa-si-or-as',
           region: LanguageRegion.southAsian,
           samplePhrase: 'নমস্কাৰ! এই এপটো ইণ্টাৰনেট নোহোৱাকৈ কাম কৰে।',
           benchmark: BenchmarkScore(
@@ -851,15 +862,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'nl-af-sv-da-nb-nn-is',
-      fileName: 'nl-af-sv-da-nb-nn-is.tzf.gz',
+      id: 'nl-sv-no-da-is-af',
+      fileName: 'nl-sv-no-da-is-af.tzf.gz',
       sizeMiB: 36.5,
       languages: [
         SupportedLanguage(
           code: 'nl',
           name: 'Dutch',
           nativeName: 'Nederlands',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Hallo! Spraakherkenning werkt volledig offline op mijn telefoon.',
           benchmark: BenchmarkScore(
@@ -875,7 +886,7 @@ class TinyAsrCatalog {
           code: 'af',
           name: 'Afrikaans',
           nativeName: 'Afrikaans',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.middleEastAfrica,
           samplePhrase: 'Hallo! Hierdie spraakmodel werk sonder internet.',
           benchmark: BenchmarkScore(
@@ -889,7 +900,7 @@ class TinyAsrCatalog {
           code: 'sv',
           name: 'Swedish',
           nativeName: 'Svenska',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Hej! Röstdiktering körs helt lokalt utan molnet.',
           benchmark: BenchmarkScore(
@@ -905,7 +916,7 @@ class TinyAsrCatalog {
           code: 'da',
           name: 'Danish',
           nativeName: 'Dansk',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Hej! Talegenkendelse virker helt offline på min enhed.',
           benchmark: BenchmarkScore(
@@ -921,7 +932,7 @@ class TinyAsrCatalog {
           code: 'nb',
           name: 'Norwegian (Bokmål)',
           nativeName: 'Norsk Bokmål',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Hei! Offline talegjenkjenning fungerer kjempebra.',
           benchmark: BenchmarkScore(
@@ -937,7 +948,7 @@ class TinyAsrCatalog {
           code: 'nn',
           name: 'Norwegian (Nynorsk)',
           nativeName: 'Norsk Nynorsk',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Hei! Dette fungerer utan internett på mobilen.',
           benchmark: BenchmarkScore(cv17Wer: 27.2),
@@ -946,7 +957,7 @@ class TinyAsrCatalog {
           code: 'is',
           name: 'Icelandic',
           nativeName: 'Íslenska',
-          packId: 'nl-af-sv-da-nb-nn-is',
+          packId: 'nl-sv-no-da-is-af',
           region: LanguageRegion.european,
           samplePhrase: 'Halló! Talgreiningin keyrir án nets á símanum.',
           benchmark: BenchmarkScore(
@@ -959,8 +970,8 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'km',
-      fileName: 'km.tzf.gz',
+      id: 'en-km',
+      fileName: 'en-km.tzf.gz',
       sizeMiB: 28.7,
       languages: [
         SupportedLanguage(
@@ -968,7 +979,7 @@ class TinyAsrCatalog {
           usesSpaces: false,
           name: 'Khmer',
           nativeName: 'ខ្មែរ',
-          packId: 'km',
+          packId: 'en-km',
           region: LanguageRegion.eastSeAsian,
           samplePhrase: 'សួស្តី! ការបំប្លែងសំឡេងជាអក្សរដំណើរការដោយគ្មានអ៊ីនធឺណិត។',
           benchmark: BenchmarkScore(fleursWer: 8.6),
@@ -1119,15 +1130,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'sr-bg-hr-sl-bs-mk',
-      fileName: 'sr-bg-hr-sl-bs-mk.tzf.gz',
+      id: 'bg-sr-hr-bs-sl-mk',
+      fileName: 'bg-sr-hr-bs-sl-mk.tzf.gz',
       sizeMiB: 35.1,
       languages: [
         SupportedLanguage(
           code: 'sr-Cyrl',
           name: 'Serbian (Cyrillic)',
           nativeName: 'Српски',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'Здраво! Препознавање говора ради без интернета.',
           benchmark: BenchmarkScore(
@@ -1141,7 +1152,7 @@ class TinyAsrCatalog {
           code: 'sr-Latn',
           name: 'Serbian (Latin)',
           nativeName: 'Srpski',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'Zdravo! Prepoznavanje govora radi potpuno oflajn.',
           benchmark: BenchmarkScore(fleursWer: 6.4),
@@ -1150,7 +1161,7 @@ class TinyAsrCatalog {
           code: 'bg',
           name: 'Bulgarian',
           nativeName: 'Български',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'Здравей! Разпознаването на реч работи офлайн.',
           benchmark: BenchmarkScore(
@@ -1164,7 +1175,7 @@ class TinyAsrCatalog {
           code: 'hr',
           name: 'Croatian',
           nativeName: 'Hrvatski',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.european,
           samplePhrase: 'Bok! Glasovno tipkanje radi bez internetske veze.',
           benchmark: BenchmarkScore(
@@ -1177,7 +1188,7 @@ class TinyAsrCatalog {
           code: 'sl',
           name: 'Slovenian',
           nativeName: 'Slovenščina',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.european,
           samplePhrase: 'Živjo! Prepoznava govora deluje popolnoma brez povezave.',
           benchmark: BenchmarkScore(
@@ -1191,7 +1202,7 @@ class TinyAsrCatalog {
           code: 'bs',
           name: 'Bosnian',
           nativeName: 'Bosanski',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.european,
           samplePhrase: 'Ćao! Pretvaranje govora u tekst radi offline.',
           benchmark: BenchmarkScore(fleursWer: 8.2, fleursCer: 2.5),
@@ -1200,7 +1211,7 @@ class TinyAsrCatalog {
           code: 'mk',
           name: 'Macedonian',
           nativeName: 'Македонски',
-          packId: 'sr-bg-hr-sl-bs-mk',
+          packId: 'bg-sr-hr-bs-sl-mk',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'Здраво! Препознавањето на говор работи без интернет.',
           benchmark: BenchmarkScore(
@@ -1273,15 +1284,15 @@ class TinyAsrCatalog {
       ],
     ),
     LanguagePack(
-      id: 'hy-ka',
-      fileName: 'hy-ka.tzf.gz',
+      id: 'ka-hy',
+      fileName: 'ka-hy.tzf.gz',
       sizeMiB: 35.1,
       languages: [
         SupportedLanguage(
           code: 'hy',
           name: 'Armenian',
           nativeName: 'Հայերեն',
-          packId: 'hy-ka',
+          packId: 'ka-hy',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'Բարև: Խոսքի ճանաչումը աշխատում է առանց ինտերնետի:',
           benchmark: BenchmarkScore(
@@ -1295,7 +1306,7 @@ class TinyAsrCatalog {
           code: 'ka',
           name: 'Georgian',
           nativeName: 'ქართული',
-          packId: 'hy-ka',
+          packId: 'ka-hy',
           region: LanguageRegion.slavicCentralAsia,
           samplePhrase: 'გამარჯობა! ხმის ტექსტად გადაქცევა ოფლაინში მუშაობს.',
           benchmark: BenchmarkScore(

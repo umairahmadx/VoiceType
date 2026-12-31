@@ -29,12 +29,12 @@ class PermissionsView extends ConsumerWidget {
       requiredForCore: true,
     ),
     _PermissionMeta(
-      key: PermissionKey.accessibility,
+      key: PermissionKey.ime,
       icon: Icons.keyboard_alt_rounded,
-      title: 'Accessibility Direct Typing',
-      androidPermission: 'BIND_ACCESSIBILITY_SERVICE',
+      title: 'VoiceType Voice Keyboard (IME)',
+      androidPermission: 'BIND_INPUT_METHOD',
       description:
-          'Inserts only new word deltas directly into the focused editable field (never password fields).',
+          'Play-Protect-safe keyboard that types spoken TinyASR text directly into any app with zero Accessibility shortcut button.',
       requiredForCore: true,
     ),
     _PermissionMeta(
@@ -43,7 +43,7 @@ class PermissionsView extends ConsumerWidget {
       title: 'Foreground Service Notification',
       androidPermission: 'POST_NOTIFICATIONS',
       description:
-          'Keeps the floating mic bubble alive reliably on Android 14+ with a clear active-mic indicator.',
+          'Keeps the single floating mic bubble alive across all apps on Android 14+ with a clear active-mic indicator.',
       requiredForCore: false,
     ),
   ];
@@ -150,6 +150,15 @@ class PermissionsView extends ConsumerWidget {
                     granted: perms.isGranted(item.key),
                     onGrant: () =>
                         ref.read(permissionsVmProvider.notifier).request(item.key),
+                    onSecondaryAction: item.key == PermissionKey.ime &&
+                            supportsOverlay &&
+                            perms.ime
+                        ? () => ref
+                            .read(permissionsVmProvider.notifier)
+                            .openImePicker()
+                        : null,
+                    secondaryLabel:
+                        item.key == PermissionKey.ime ? 'Switch Keyboard' : null,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -212,11 +221,15 @@ class _PermissionCard extends StatelessWidget {
     required this.meta,
     required this.granted,
     required this.onGrant,
+    this.onSecondaryAction,
+    this.secondaryLabel,
   });
 
   final _PermissionMeta meta;
   final bool granted;
   final VoidCallback onGrant;
+  final VoidCallback? onSecondaryAction;
+  final String? secondaryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -308,8 +321,19 @@ class _PermissionCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerRight,
-                    child: granted
-                        ? Chip(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (onSecondaryAction != null && secondaryLabel != null)
+                          OutlinedButton.icon(
+                            onPressed: onSecondaryAction,
+                            icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                            label: Text(secondaryLabel!),
+                          ),
+                        if (granted)
+                          Chip(
                             avatar: Icon(
                               Icons.verified_rounded,
                               size: 16,
@@ -318,10 +342,13 @@ class _PermissionCard extends StatelessWidget {
                             label: const Text('Granted'),
                             visualDensity: VisualDensity.compact,
                           )
-                        : FilledButton.tonal(
+                        else
+                          FilledButton.tonal(
                             onPressed: onGrant,
                             child: const Text('Grant Permission'),
                           ),
+                      ],
+                    ),
                   ),
                 ],
               ),

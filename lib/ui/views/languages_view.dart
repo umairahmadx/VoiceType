@@ -8,6 +8,7 @@ import '../../domain/language_pack.dart';
 import '../../domain/tinyasr_catalog.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/packs_vm.dart';
+import '../view_models/providers.dart';
 
 class LanguagesView extends ConsumerStatefulWidget {
   const LanguagesView({super.key});
@@ -26,6 +27,8 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
   Widget build(BuildContext context) {
     final packsState = ref.watch(packsVmProvider);
     final packsNotifier = ref.read(packsVmProvider.notifier);
+    final diskBacked =
+        ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -82,7 +85,7 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Pack sizes: ${TinyAsrCatalog.minPackSizeMiB.toStringAsFixed(1)}–${TinyAsrCatalog.maxPackSizeMiB.toStringAsFixed(1)} MiB · Installed: ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MiB (Dio HTTP)',
+                              'Pack sizes: ${TinyAsrCatalog.minPackSizeMiB.toStringAsFixed(1)}–${TinyAsrCatalog.maxPackSizeMiB.toStringAsFixed(1)} MiB · Disk: ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MiB (+ silero_vad & tinypar auto)',
                               style: textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -162,6 +165,7 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
                     _PackCard(
                       pack: pack,
                       packsState: packsState,
+                      allowRemove: diskBacked || !pack.isPreloaded,
                       query: _query,
                       region: _region,
                       onlyRtl: _onlyRtl,
@@ -189,6 +193,7 @@ class _PackCard extends StatelessWidget {
   const _PackCard({
     required this.pack,
     required this.packsState,
+    required this.allowRemove,
     required this.query,
     required this.region,
     required this.onlyRtl,
@@ -200,6 +205,7 @@ class _PackCard extends StatelessWidget {
 
   final LanguagePack pack;
   final PacksState packsState;
+  final bool allowRemove;
   final String query;
   final LanguageRegion region;
   final bool onlyRtl;
@@ -302,7 +308,7 @@ class _PackCard extends StatelessWidget {
                           color: scheme.primary,
                         ),
                       ),
-                      if (!pack.isPreloaded)
+                      if (allowRemove)
                         IconButton(
                           tooltip: 'Remove pack',
                           visualDensity: VisualDensity.compact,

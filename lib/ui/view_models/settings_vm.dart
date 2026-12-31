@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/app_states.dart';
+import '../../domain/tinyasr_catalog.dart';
 import 'packs_vm.dart';
 import 'providers.dart';
 
@@ -15,31 +16,39 @@ class SettingsViewModel extends Notifier<AppSettings> {
   }
 
   void setAutoDetectLanguage(bool value) {
-    state = state.copyWith(
-      engine: state.engine.copyWith(autoDetectLanguage: value),
-    );
+    final next = state.engine.copyWith(autoDetectLanguage: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setUseTinyPar(bool value) {
-    state = state.copyWith(engine: state.engine.copyWith(useTinyPar: value));
+    final next = state.engine.copyWith(useTinyPar: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setLowCpuMode(bool value) {
-    state = state.copyWith(engine: state.engine.copyWith(lowCpuMode: value));
+    final next = state.engine.copyWith(lowCpuMode: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setBeamWidth(int value) {
-    state = state.copyWith(engine: state.engine.copyWith(beamWidth: value));
+    final next = state.engine.copyWith(beamWidth: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setCpuThreads(int value) {
-    state = state.copyWith(engine: state.engine.copyWith(cpuThreads: value));
+    final next = state.engine.copyWith(cpuThreads: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setContextBiasing(String value) {
-    state = state.copyWith(
-      engine: state.engine.copyWith(contextBiasing: value),
-    );
+    final next = state.engine.copyWith(contextBiasing: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
   }
 
   void setBubbleSize(double value) {
@@ -63,6 +72,18 @@ class SettingsViewModel extends Notifier<AppSettings> {
   void setAutoPasteFallback(bool value) {
     final next = state.overlay.copyWith(autoPasteFallback: value);
     state = state.copyWith(overlay: next);
+  }
+
+  void _pushEnginePrefs(EngineSettings engine) {
+    final langCode = ref.read(packsVmProvider).activeLanguageCode;
+    final lang = TinyAsrCatalog.languageByCode(langCode);
+    unawaited(
+      ref.read(overlayRepositoryProvider).saveEnginePrefs(
+            packId: lang.packId,
+            languageCode: lang.code,
+            settings: engine,
+          ),
+    );
   }
 
   void _pushOverlayConfig(OverlayConfig config) {

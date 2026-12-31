@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Deterministic architectural guardrails enforcing VoiceType's MVVM + Dio +
-/// Riverpod layer boundaries on every test run and CI push.
+/// Riverpod layer boundaries, zero simulation, and Play-Protect-safe IME on
+/// every test run and CI push.
 void main() {
   final directivePattern =
       RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
@@ -99,7 +100,7 @@ void main() {
       }
     });
 
-    test('Legacy god-object AppController and print() statements are gone', () {
+    test('Legacy god-object, preview simulation, and print() statements are gone', () {
       expect(File('lib/models/app_state.dart').existsSync(), isFalse);
       for (final file in dartFilesIn('lib')) {
         final content = file.readAsStringSync();
@@ -109,6 +110,11 @@ void main() {
           reason: '${file.path} still references legacy AppController',
         );
         expect(
+          RegExp(r'\bTinyAsrPreviewRuntime\b').hasMatch(content),
+          isFalse,
+          reason: '${file.path} still references simulation runtime',
+        );
+        expect(
           RegExp(r'\bprint\s*\(').hasMatch(content),
           isFalse,
           reason: '${file.path} contains print()',
@@ -116,18 +122,43 @@ void main() {
       }
     });
 
-    test('Android Kotlin services include safety guards against audit bugs', () {
-      final acc = File(
-        'android/app/src/main/kotlin/dev/voicetype/voicetype/VoiceTypeAccessibilityService.kt',
+    test('Android manifest removes BIND_ACCESSIBILITY_SERVICE and declares Voice IME', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(manifest.contains('BIND_ACCESSIBILITY_SERVICE'), isFalse);
+      expect(manifest.contains('VoiceTypeAccessibilityService'), isFalse);
+      expect(manifest.contains('BIND_INPUT_METHOD'), isTrue);
+      expect(manifest.contains('VoiceTypeInputMethodService'), isTrue);
+      expect(manifest.contains('FloatingMicService'), isTrue);
+      expect(
+        File('android/app/src/main/kotlin/dev/voicetype/voicetype/VoiceTypeAccessibilityService.kt')
+            .existsSync(),
+        isFalse,
+      );
+    });
+
+    test('Android Kotlin & JNI engine files include safety & real-ASR guards', () {
+      final jni = File(
+        'android/app/src/main/kotlin/dev/voicetype/voicetype/TinyAsrJni.kt',
       ).readAsStringSync();
-      expect(acc.contains('focused.isPassword'), isTrue);
-      expect(acc.contains('focused.isEditable'), isTrue);
-      expect(acc.contains('isShowingHintText'), isTrue);
-      expect(acc.contains('ACTION_SET_SELECTION'), isTrue);
-      expect(acc.contains('recycleNodeCompat'), isTrue);
-      expect(acc.contains('recycleWindowCompat'), isTrue);
-      expect(acc.contains('ComponentName'), isTrue);
-      expect(acc.contains('hasPendingRestore'), isTrue);
+      expect(jni.contains('tinyasr_jni'), isTrue);
+      expect(jni.contains('nativeLoadModel'), isTrue);
+      expect(jni.contains('nativeSessionPush'), isTrue);
+      expect(jni.contains('nativeSessionFinish'), isTrue);
+
+      final engine = File(
+        'android/app/src/main/kotlin/dev/voicetype/voicetype/TinyAsrEngineManager.kt',
+      ).readAsStringSync();
+      expect(engine.contains('AudioRecord'), isTrue);
+      expect(engine.contains('silero_vad.onnx'), isTrue);
+      expect(engine.contains('nativePinToBigCores'), isTrue);
+      expect(engine.contains('VoiceTypeInputMethodService.instance'), isTrue);
+
+      final ime = File(
+        'android/app/src/main/kotlin/dev/voicetype/voicetype/VoiceTypeInputMethodService.kt',
+      ).readAsStringSync();
+      expect(ime.contains('InputMethodService'), isTrue);
+      expect(ime.contains('currentInputConnection?.commitText'), isTrue);
 
       final overlay = File(
         'android/app/src/main/kotlin/dev/voicetype/voicetype/FloatingMicService.kt',
@@ -141,6 +172,7 @@ void main() {
       expect(overlay.contains('performClick()'), isTrue);
       expect(overlay.contains('currentWindowMetrics'), isTrue);
       expect(overlay.contains('BadTokenException'), isTrue);
+      expect(overlay.contains('TinyAsrEngineManager'), isTrue);
 
       final mainAct = File(
         'android/app/src/main/kotlin/dev/voicetype/voicetype/MainActivity.kt',
@@ -151,6 +183,8 @@ void main() {
       expect(mainAct.contains('FloatingMicService.isRunning'), isTrue);
       expect(mainAct.contains('myEventSink'), isTrue);
       expect(mainAct.contains('ActivityNotFoundException'), isTrue);
+      expect(mainAct.contains('openImePicker'), isTrue);
+      expect(mainAct.contains('startDictation'), isTrue);
     });
   });
 }

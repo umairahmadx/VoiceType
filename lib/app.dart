@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'domain/app_states.dart';
 import 'ui/view_models/navigation_vm.dart';
+import 'ui/view_models/packs_vm.dart';
 import 'ui/view_models/permissions_vm.dart';
+import 'ui/view_models/providers.dart';
 import 'ui/view_models/settings_vm.dart';
 import 'ui/views/home_shell_view.dart';
 import 'ui/views/onboarding_view.dart';
@@ -15,7 +17,8 @@ import 'ui/views/permissions_view.dart';
 ///
 /// Only watches `themePreference` and `stage`, so 90ms/280ms download and
 /// dictation updates NEVER rebuild `MaterialApp` or regenerate `ColorScheme`.
-/// Refreshes Android permissions automatically on `AppLifecycleState.resumed`.
+/// Refreshes Android permissions, disk packs, and native TinyASR status
+/// automatically on launch and `AppLifecycleState.resumed`.
 class VoiceTypeApp extends ConsumerStatefulWidget {
   const VoiceTypeApp({super.key});
 
@@ -37,20 +40,26 @@ class _VoiceTypeAppState extends ConsumerState<VoiceTypeApp>
     scaffoldBackgroundColor: const Color(0xFF0B1215),
   );
 
+  void _refreshPlatformState() {
+    unawaited(ref.read(permissionsVmProvider.notifier).refresh());
+    unawaited(ref.read(packsVmProvider.notifier).syncFromDisk());
+    unawaited(ref.read(nativeEngineStatusProvider.notifier).refresh());
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(ref.read(permissionsVmProvider.notifier).refresh());
+      _refreshPlatformState();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(permissionsVmProvider.notifier).refresh());
+      _refreshPlatformState();
     }
   }
 

@@ -3,6 +3,7 @@ package dev.voicetype.voicetype
 import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -18,8 +20,10 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Platform bridge between Flutter ViewModels and native Android overlay /
- * Accessibility services.
+ * Platform bridge connecting Flutter ViewModels directly to:
+ * - [TinyAsrEngineManager] (real offline 16 kHz AudioRecord + JNI TinyASR)
+ * - [FloatingMicService] (single system-wide floating mic button)
+ * - [VoiceTypeInputMethodService] (Play-Protect-safe Voice Keyboard IME)
  */
 class MainActivity : FlutterActivity() {
 
@@ -56,6 +60,59 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("permission"),
                         result,
                     )
+                    "isNativeAvailable" -> result.success(
+                        mapOf(
+                            "loaded" to TinyAsrJni.isLoaded,
+                            "version" to if (TinyAsrJni.isLoaded) TinyAsrJni.nativeVersion() else 0,
+                            "error" to TinyAsrJni.loadError,
+                        ),
+                    )
+                    "getModelsDirectory" -> {
+                        result.success(TinyAsrEngineManager.modelsDir(this).absolutePath)
+                    }
+                    "listInstalledPacks" -> {
+                        result.success(TinyAsrEngineManager.listInstalledPacks(this))
+                    }
+                    "deletePackFiles" -> {
+                        val packId = call.argument<String>("packId").orEmpty()
+                        result.success(TinyAsrEngineManager.deletePack(this, packId))
+                    }
+                    "saveEnginePrefs" -> {
+                        val prefs = getSharedPreferences("voicetype_prefs", Context.MODE_PRIVATE)
+                        prefs.edit()
+                            .putString("active_pack_id", call.argument<String>("packId") ?: "en-ru-uk")
+                            .putString("active_language", call.argument<String>("languageCode") ?: "en")
+                            .putInt("beam_width", call.argument<Int>("beamWidth") ?: 4)
+                            .putBoolean("low_cpu", call.argument<Boolean>("lowCpu") ?: false)
+                            .putBoolean("use_tinypar", call.argument<Boolean>("useTinyPar") ?: true)
+                            .putInt("cpu_threads", call.argument<Int>("cpuThreads") ?: 2)
+                            .putString("context_biasing", call.argument<String>("contextBiasing"))
+                            .apply()
+                        result.success(null)
+                    }
+                    "startDictation" -> {
+                        val ok = TinyAsrEngineManager.start(
+                            context = this,
+                            packId = call.argument<String>("packId") ?: "en-ru-uk",
+                            languageCode = call.argument<String>("languageCode") ?: "en",
+                            beamWidth = call.argument<Int>("beamWidth") ?: 4,
+                            lowCpu = call.argument<Boolean>("lowCpu") ?: false,
+                            useTinyPar = call.argument<Boolean>("useTinyPar") ?: true,
+                            cpuThreads = call.argument<Int>("cpuThreads") ?: 2,
+                            contextHint = call.argument<String>("contextBiasing"),
+                            commitToTarget = call.argument<Boolean>("commitToTarget") ?: false,
+                        )
+                        result.success(ok)
+                    }
+                    "stopDictation" -> {
+                        TinyAsrEngineManager.stop()
+                        result.success(null)
+                    }
+                    "openImePicker" -> {
+                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                        imm?.showInputMethodPicker()
+                        result.success(true)
+                    }
                     "startOverlay" -> {
                         if (!Settings.canDrawOverlays(this)) {
                             result.success(false)
@@ -124,34 +181,9 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
-                    "syncRecordingState" -> {
-                        if (FloatingMicService.isRunning) {
-                            val intent = Intent(this, FloatingMicService::class.java).apply {
-                                action = FloatingMicService.ACTION_SYNC_RECORDING
-                                putExtra(
-                                    FloatingMicService.EXTRA_IS_RECORDING,
-                                    call.argument<Boolean>("isRecording") ?: false,
-                                )
-                            }
-                            try {
-                                startService(intent)
-                            } catch (_: IllegalStateException) {
-                                // Ignore background start restrictions.
-                            }
-                        }
-                        result.success(null)
-                    }
                     "stopOverlay" -> {
                         stopService(Intent(this, FloatingMicService::class.java))
                         result.success(null)
-                    }
-                    "injectTextDelta" -> {
-                        val delta = call.argument<String>("delta").orEmpty()
-                        val autoPaste = call.argument<Boolean>("autoPasteFallback") ?: true
-                        val usesSpaces = call.argument<Boolean>("usesSpaces") ?: true
-                        val ok = VoiceTypeAccessibilityService.instance
-                            ?.injectDelta(delta, autoPaste, usesSpaces) ?: false
-                        result.success(ok)
                     }
                     else -> result.notImplemented()
                 }
@@ -189,17 +221,17 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(Settings.canDrawOverlays(this))
             }
-            "accessibility" -> {
-                if (VoiceTypeAccessibilityService.isEnabled(this)) {
+            "ime" -> {
+                if (isVoiceImeEnabled()) {
                     result.success(true)
                     return
                 }
                 try {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                 } catch (_: ActivityNotFoundException) {
-                    // OEM ROM without accessibility settings activity.
+                    // OEM ROM without IME settings activity.
                 }
-                result.success(VoiceTypeAccessibilityService.isEnabled(this))
+                result.success(isVoiceImeEnabled())
             }
             "notifications" -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -218,6 +250,12 @@ class MainActivity : FlutterActivity() {
             }
             else -> result.success(false)
         }
+    }
+
+    private fun isVoiceImeEnabled(): Boolean {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            ?: return false
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
     }
 
     override fun onRequestPermissionsResult(
@@ -244,7 +282,7 @@ class MainActivity : FlutterActivity() {
         return mapOf(
             "microphone" to hasPermission(Manifest.permission.RECORD_AUDIO),
             "overlay" to Settings.canDrawOverlays(this),
-            "accessibility" to VoiceTypeAccessibilityService.isEnabled(this),
+            "ime" to isVoiceImeEnabled(),
             "notifications" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 hasPermission(Manifest.permission.POST_NOTIFICATIONS)
             } else {

@@ -27,10 +27,10 @@ void main() {
       expect(find.text('Permissions'), findsOneWidget);
       expect(find.text('Microphone Access'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Accessibility Direct Typing'),
+        find.text('VoiceType Voice Keyboard (IME)'),
         200,
       );
-      expect(find.text('Accessibility Direct Typing'), findsOneWidget);
+      expect(find.text('VoiceType Voice Keyboard (IME)'), findsOneWidget);
 
       container.read(permissionsVmProvider.notifier).grantAllDemo();
       await tester.pumpAndSettle();
@@ -62,10 +62,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('VoiceType Lab'), findsOneWidget);
 
-      // Navigate to Settings tab and toggle bubble
+      // Navigate to Settings tab and verify beam width selector is visible
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Flow Button & Settings'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Second-pass beam width'),
+        200,
+      );
+      expect(find.text('1 · Fast'), findsOneWidget);
+      expect(find.text('4 · Accurate'), findsOneWidget);
     });
   });
 }

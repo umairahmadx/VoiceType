@@ -9,8 +9,8 @@ import 'settings_vm.dart';
 
 /// Single source of truth for the Extension Flow Button overlay state.
 ///
-/// Serializes rapid enable/disable transitions with a generation sequence so
-/// out-of-order platform responses can never overwrite the latest user intent.
+/// On Android, ONLY `OverlayMode.systemOverlay` (`FloatingMicService`) is used
+/// so there is never a duplicate in-app bubble that disappears on app switch.
 class OverlayViewModel extends Notifier<OverlayStateModel> {
   int _transitionSeq = 0;
 
@@ -30,7 +30,7 @@ class OverlayViewModel extends Notifier<OverlayStateModel> {
     }
 
     state = state.copyWith(isTransitioning: true, clearError: true);
-    if (preferSystemOverlay && repo.supportsSystemOverlay) {
+    if (repo.supportsSystemOverlay) {
       final config = ref.read(settingsVmProvider).overlay;
       final languageCode = ref.read(packsVmProvider).activeLanguageCode;
       final started = await repo.startOverlay(
@@ -49,28 +49,33 @@ class OverlayViewModel extends Notifier<OverlayStateModel> {
         state = const OverlayStateModel(
           mode: OverlayMode.off,
           errorMessage:
-              'Could not start system overlay. Check Display Over Other Apps permission.',
+              'Could not start system overlay. Grant "Display Over Other Apps" first.',
         );
       }
       return;
     }
 
     if (!ref.mounted || seq != _transitionSeq) return;
-    state = const OverlayStateModel(mode: OverlayMode.simulator);
+    state = OverlayStateModel(
+      mode: preferSystemOverlay ? OverlayMode.off : OverlayMode.simulator,
+      errorMessage: preferSystemOverlay
+          ? 'System-wide floating bubble runs on Android.'
+          : null,
+    );
   }
 
   void setSimulatorVisible(bool visible) {
+    final repo = ref.read(overlayRepositoryProvider);
+    // On Android, never open a duplicate in-app simulator bubble.
+    if (repo.supportsSystemOverlay) {
+      unawaited(setEnabled(visible));
+      return;
+    }
     _transitionSeq++;
     if (visible) {
-      if (state.mode == OverlayMode.systemOverlay) {
-        unawaited(ref.read(overlayRepositoryProvider).stopOverlay());
-      }
       state = const OverlayStateModel(mode: OverlayMode.simulator);
-    } else if (state.mode == OverlayMode.simulator) {
-      state = const OverlayStateModel(mode: OverlayMode.off);
     } else {
-      // Stop native overlay too so UI and service never desync.
-      unawaited(setEnabled(false));
+      state = const OverlayStateModel(mode: OverlayMode.off);
     }
   }
 

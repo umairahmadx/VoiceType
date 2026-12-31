@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Generated native TinyASR static libraries & headers (built via scripts/build_tinyasr_android.sh)
+/android/app/src/main/cpp/prebuilt/
+/android/app/src/main/cpp/include/
+

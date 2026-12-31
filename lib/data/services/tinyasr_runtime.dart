@@ -1,175 +1,161 @@
 import 'dart:async';
-import 'dart:math';
 
 import '../../domain/app_states.dart';
 import '../../domain/language_pack.dart';
-import '../../domain/text_delta.dart';
-import 'tinyasr_ffi.dart';
+import '../../domain/tinyasr_event_parser.dart';
+import 'overlay_platform_service.dart';
 
 abstract interface class SpeechRuntime {
   bool get isNativeLinked;
   int get apiVersion;
   String get runtimeLabel;
 
+  Future<NativeEngineStatus> refreshNativeStatus();
+
   Stream<DictationUpdate> startSession({
     required SupportedLanguage language,
     required EngineSettings settings,
+    required bool commitToTarget,
   });
 
   void stop();
   void dispose();
 }
 
-/// Leak-free streaming runtime isolating each session with a unique token so
-/// cancelling an old session can never stop a newer session, and every
-/// `StreamController` is guaranteed to close on `stop()` / `dispose()`.
-class TinyAsrPreviewRuntime implements SpeechRuntime {
-  TinyAsrPreviewRuntime({
-    this.tickInterval = const Duration(milliseconds: 280),
-  }) : _bindings = TinyAsrNativeBindings.tryLoad();
+/// Real native Android TinyASR speech runtime backed by `TinyAsrEngineManager`
+/// (16 kHz mono `AudioRecord` + `libtinyasr_jni.so`).
+///
+/// ZERO simulation and ZERO hardcoded sample-phrase replay. On platforms without
+/// the native Android library (e.g. Web), returns an explicit error explaining
+/// that live offline recognition requires the Android APK.
+class NativeTinyAsrRuntime implements SpeechRuntime {
+  NativeTinyAsrRuntime({required this._platformService});
 
-  final TinyAsrNativeBindings? _bindings;
-  final Duration tickInterval;
-  final Random _rng = Random();
-
-  int _activeSessionId = 0;
-  Timer? _activeTimer;
+  final OverlayPlatformService _platformService;
+  NativeEngineStatus _status = const NativeEngineStatus();
+  StreamSubscription<OverlayPlatformEvent>? _eventSub;
   StreamController<DictationUpdate>? _activeController;
+  int _sessionGen = 0;
   bool _disposed = false;
 
   @override
-  bool get isNativeLinked => _bindings?.isAvailable ?? false;
+  bool get isNativeLinked => _status.loaded;
 
   @override
-  int get apiVersion => _bindings?.version() ?? 10;
+  int get apiVersion => _status.version;
 
   @override
-  String get runtimeLabel => isNativeLinked
-      ? 'Native FFI linked (API v$apiVersion · PCM capture pending)'
-      : 'Preview Engine (offline UI simulation)';
+  String get runtimeLabel {
+    if (!_platformService.supportsSystemOverlay) {
+      return 'Android APK required for live mic';
+    }
+    if (_status.loaded) {
+      return 'TinyASR Native v${_status.version} (Offline)';
+    }
+    return _status.error ?? 'Checking native TinyASR...';
+  }
+
+  @override
+  Future<NativeEngineStatus> refreshNativeStatus() async {
+    final latest = await _platformService.getNativeStatus();
+    _status = latest;
+    return latest;
+  }
 
   @override
   Stream<DictationUpdate> startSession({
     required SupportedLanguage language,
     required EngineSettings settings,
+    required bool commitToTarget,
   }) {
     if (_disposed) {
       return const Stream.empty();
     }
-
     stop();
-    final sessionId = ++_activeSessionId;
+
+    if (!_platformService.supportsSystemOverlay) {
+      return Stream<DictationUpdate>.error(
+        StateError(
+          'Live offline TinyASR speech recognition runs on Android (arm64-v8a).',
+        ),
+      );
+    }
+
+    final gen = ++_sessionGen;
     _activeController = StreamController<DictationUpdate>();
-
-    final tokens = tokenizePhrase(
-      language.samplePhrase,
-      usesSpaces: language.usesSpaces,
-    );
-    final committed = <WordTimestamp>[];
-    var cursor = 0;
-    var elapsed = 0.25;
-    var sentLid = !settings.autoDetectLanguage;
-
     _activeController!.onCancel = () {
-      _stopSessionIfActive(sessionId);
+      if (gen == _sessionGen) {
+        stop();
+      }
     };
 
-    _activeTimer = Timer.periodic(tickInterval, (timer) {
-      if (_disposed ||
-          sessionId != _activeSessionId ||
-          _activeController == null ||
-          _activeController!.isClosed) {
-        timer.cancel();
-        return;
-      }
-
-      final events = <TinyAsrEvent>[];
-      String? detectedCode;
-      double? detectedProb;
-
-      if (!sentLid) {
-        sentLid = true;
-        detectedCode = language.code;
-        detectedProb = 0.94 + _rng.nextDouble() * 0.05;
-      }
-
-      if (cursor >= tokens.length) {
-        _stopSessionIfActive(sessionId);
-        return;
-      }
-
-      final wordText = tokens[cursor];
-      final wordStart = elapsed;
-      final wordEnd = elapsed + 0.26 + (wordText.length * 0.02);
-      elapsed = wordEnd + 0.05;
-
-      final tailPreview = (cursor + 1 < tokens.length)
-          ? [
-              WordTimestamp(
-                text: tokens[cursor + 1],
-                start: wordEnd + 0.04,
-                end: wordEnd + 0.28,
-              ),
-            ]
-          : const <WordTimestamp>[];
-
-      events.add(
-        TinyAsrPartialEvent(
-          open: [WordTimestamp(text: wordText, start: wordStart, end: wordEnd)],
-          tail: tailPreview,
-        ),
-      );
-
-      final word = WordTimestamp(
-        text: wordText,
-        start: wordStart,
-        end: wordEnd,
-      );
-      committed.add(word);
-      events.add(TinyAsrCommitEvent([word]));
-
-      final isLast = cursor == tokens.length - 1;
-      if (isLast) {
-        events.add(TinyAsrEouEvent(at: wordEnd, probability: 0.96));
-        if (settings.useTinyPar && committed.length >= 6) {
-          final splitIndex = (committed.length ~/ 2) - 1;
-          final formatted = <WordTimestamp>[
-            for (var i = 0; i < committed.length; i++) ...[
-              committed[i],
-              if (i == splitIndex)
-                WordTimestamp(
-                  text: '\n\n',
-                  start: committed[i].end,
-                  end: committed[i].end,
-                ),
-            ],
-          ];
-          events.add(TinyAsrReplaceEvent(formatted));
+    _eventSub = _platformService.overlayEvents().listen(
+      (event) {
+        if (_disposed ||
+            gen != _sessionGen ||
+            _activeController == null ||
+            _activeController!.isClosed) {
+          return;
         }
-      }
+        switch (event.type) {
+          case 'asr_events':
+            final parsed = TinyAsrEventParser.parseJsonArray(event.json);
+            _activeController!.add(
+              DictationUpdate(
+                events: parsed,
+                audioLevel: event.audioLevel.clamp(0.0, 1.0),
+              ),
+            );
+          case 'recording_stopped':
+            _closeCurrentController(gen);
+          case 'error':
+            _activeController!.addError(
+              StateError(event.message ?? 'TinyASR engine error.'),
+            );
+            _closeCurrentController(gen);
+        }
+      },
+      onError: (Object error) {
+        if (_disposed ||
+            gen != _sessionGen ||
+            _activeController == null ||
+            _activeController!.isClosed) {
+          return;
+        }
+        _activeController!.addError(error);
+        _closeCurrentController(gen);
+      },
+    );
 
-      _activeController!.add(
-        DictationUpdate(
-          events: events,
-          audioLevel: isLast ? 0.08 : (0.25 + _rng.nextDouble() * 0.72),
-          detectedLanguageCode: detectedCode,
-          detectedConfidence: detectedProb,
-        ),
-      );
-
-      cursor++;
-      if (isLast) {
-        _stopSessionIfActive(sessionId);
-      }
-    });
+    unawaited(
+      _platformService
+          .startDictation(
+            packId: language.packId,
+            languageCode: language.code,
+            settings: settings,
+            commitToTarget: commitToTarget,
+          )
+          .then((started) {
+        if (_disposed ||
+            gen != _sessionGen ||
+            _activeController == null ||
+            _activeController!.isClosed) {
+          return;
+        }
+        if (!started) {
+          // Wait briefly in case native error event arrived first, then close.
+          _closeCurrentController(gen);
+        }
+      }),
+    );
 
     return _activeController!.stream;
   }
 
-  void _stopSessionIfActive(int sessionId) {
-    if (sessionId != _activeSessionId) return;
-    _activeTimer?.cancel();
-    _activeTimer = null;
+  void _closeCurrentController(int gen) {
+    if (gen != _sessionGen) return;
+    unawaited(_eventSub?.cancel());
+    _eventSub = null;
     if (_activeController != null && !_activeController!.isClosed) {
       unawaited(_activeController!.close());
     }
@@ -178,47 +164,25 @@ class TinyAsrPreviewRuntime implements SpeechRuntime {
 
   @override
   void stop() {
-    final currentId = _activeSessionId;
-    _stopSessionIfActive(currentId);
-    _activeSessionId++;
+    _sessionGen++;
+    unawaited(_eventSub?.cancel());
+    _eventSub = null;
+    if (_activeController != null && !_activeController!.isClosed) {
+      unawaited(_activeController!.close());
+    }
+    _activeController = null;
+    if (_platformService.supportsSystemOverlay) {
+      unawaited(_platformService.stopDictation());
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _activeTimer?.cancel();
-    _activeTimer = null;
+    unawaited(_eventSub?.cancel());
+    _eventSub = null;
     unawaited(_activeController?.close());
     _activeController = null;
-    _activeSessionId++;
+    _sessionGen++;
   }
-
-  static List<String> tokenizePhrase(
-    String text, {
-    required bool usesSpaces,
-  }) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return const [];
-    if (usesSpaces) {
-      return trimmed.split(RegExp(r'\s+'));
-    }
-    final chunks = <String>[];
-    final chars = trimmed.runes.toList();
-    for (var i = 0; i < chars.length; i += 3) {
-      final end = min(i + 3, chars.length);
-      chunks.add(String.fromCharCodes(chars.sublist(i, end)));
-    }
-    return chunks;
-  }
-}
-
-/// Helper re-exporting formatting utilities cleanly for tests/callers.
-String formatTranscript(
-  List<WordTimestamp> words, {
-  required SupportedLanguage language,
-}) {
-  return ScriptTextFormatter.joinTokens(
-    words,
-    usesSpaces: language.usesSpaces,
-  );
 }

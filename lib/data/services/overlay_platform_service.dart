@@ -7,6 +7,23 @@ abstract interface class OverlayPlatformService {
   bool get supportsSystemOverlay;
   Future<PermissionStatusState> checkPermissions();
   Future<bool> requestPermission(PermissionKey key);
+  Future<NativeEngineStatus> getNativeStatus();
+  Future<String?> getModelsDirectory();
+  Future<List<String>> listInstalledPacks();
+  Future<bool> deletePackFiles(String packId);
+  Future<void> saveEnginePrefs({
+    required String packId,
+    required String languageCode,
+    required EngineSettings settings,
+  });
+  Future<bool> startDictation({
+    required String packId,
+    required String languageCode,
+    required EngineSettings settings,
+    required bool commitToTarget,
+  });
+  Future<void> stopDictation();
+  Future<bool> openImePicker();
   Future<bool> startOverlay({
     required OverlayConfig config,
     required String languageCode,
@@ -15,18 +32,13 @@ abstract interface class OverlayPlatformService {
     required OverlayConfig config,
     required String languageCode,
   });
-  Future<void> syncRecordingState({required bool isRecording});
   Future<void> stopOverlay();
-  Future<bool> injectTextDelta({
-    required String delta,
-    required bool autoPasteFallback,
-    required bool usesSpaces,
-  });
   Stream<OverlayPlatformEvent> overlayEvents();
 }
 
 /// Real `MethodChannel` + `EventChannel` implementation talking to
-/// `MainActivity.kt`, `FloatingMicService.kt`, and `VoiceTypeAccessibilityService.kt`.
+/// `MainActivity.kt`, `TinyAsrEngineManager.kt`, `FloatingMicService.kt`, and
+/// `VoiceTypeInputMethodService.kt`.
 class MethodChannelOverlayPlatformService implements OverlayPlatformService {
   static const MethodChannel _channel = MethodChannel('dev.voicetype/overlay');
   static const EventChannel _events = EventChannel('dev.voicetype/events');
@@ -46,7 +58,7 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
       return PermissionStatusState(
         microphone: result?['microphone'] as bool? ?? false,
         overlay: result?['overlay'] as bool? ?? false,
-        accessibility: result?['accessibility'] as bool? ?? false,
+        ime: result?['ime'] as bool? ?? false,
         notifications: result?['notifications'] as bool? ?? false,
       );
     } on MissingPluginException {
@@ -65,6 +77,140 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
         {'permission': key.name},
       );
       return granted ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<NativeEngineStatus> getNativeStatus() async {
+    if (!supportsSystemOverlay) {
+      return const NativeEngineStatus(
+        loaded: false,
+        version: 0,
+        error: 'Native TinyASR runs on Android (arm64-v8a).',
+      );
+    }
+    try {
+      final map =
+          await _channel.invokeMapMethod<String, dynamic>('isNativeAvailable');
+      return NativeEngineStatus(
+        loaded: map?['loaded'] as bool? ?? false,
+        version: (map?['version'] as num?)?.toInt() ?? 0,
+        error: map?['error'] as String?,
+      );
+    } on Object catch (e) {
+      return NativeEngineStatus(loaded: false, error: e.toString());
+    }
+  }
+
+  @override
+  Future<String?> getModelsDirectory() async {
+    if (!supportsSystemOverlay) return null;
+    try {
+      return await _channel.invokeMethod<String>('getModelsDirectory');
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<String>> listInstalledPacks() async {
+    if (!supportsSystemOverlay) return const [];
+    try {
+      final list =
+          await _channel.invokeListMethod<String>('listInstalledPacks');
+      return list ?? const [];
+    } on Object {
+      return const [];
+    }
+  }
+
+  @override
+  Future<bool> deletePackFiles(String packId) async {
+    if (!supportsSystemOverlay) return true;
+    try {
+      final deleted = await _channel.invokeMethod<bool>(
+        'deletePackFiles',
+        {'packId': packId},
+      );
+      return deleted ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> saveEnginePrefs({
+    required String packId,
+    required String languageCode,
+    required EngineSettings settings,
+  }) async {
+    if (!supportsSystemOverlay) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'saveEnginePrefs',
+        {
+          'packId': packId,
+          'languageCode': languageCode,
+          'beamWidth': settings.beamWidth,
+          'lowCpu': settings.lowCpuMode,
+          'useTinyPar': settings.useTinyPar,
+          'cpuThreads': settings.cpuThreads,
+          'contextBiasing':
+              settings.contextBiasing.trim().isEmpty ? null : settings.contextBiasing.trim(),
+        },
+      );
+    } on Object {
+      // Safe to ignore when platform channel is unavailable.
+    }
+  }
+
+  @override
+  Future<bool> startDictation({
+    required String packId,
+    required String languageCode,
+    required EngineSettings settings,
+    required bool commitToTarget,
+  }) async {
+    if (!supportsSystemOverlay) return false;
+    try {
+      final started = await _channel.invokeMethod<bool>(
+        'startDictation',
+        {
+          'packId': packId,
+          'languageCode': languageCode,
+          'beamWidth': settings.beamWidth,
+          'lowCpu': settings.lowCpuMode,
+          'useTinyPar': settings.useTinyPar,
+          'cpuThreads': settings.cpuThreads,
+          'contextBiasing':
+              settings.contextBiasing.trim().isEmpty ? null : settings.contextBiasing.trim(),
+          'commitToTarget': commitToTarget,
+        },
+      );
+      return started ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> stopDictation() async {
+    if (!supportsSystemOverlay) return;
+    try {
+      await _channel.invokeMethod<void>('stopDictation');
+    } on Object {
+      // Safe to ignore if engine is already idle.
+    }
+  }
+
+  @override
+  Future<bool> openImePicker() async {
+    if (!supportsSystemOverlay) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openImePicker');
+      return ok ?? false;
     } on Object {
       return false;
     }
@@ -114,19 +260,6 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
   }
 
   @override
-  Future<void> syncRecordingState({required bool isRecording}) async {
-    if (!supportsSystemOverlay) return;
-    try {
-      await _channel.invokeMethod<void>(
-        'syncRecordingState',
-        {'isRecording': isRecording},
-      );
-    } on Object {
-      // Service may not be running; safe to ignore.
-    }
-  }
-
-  @override
   Future<void> stopOverlay() async {
     if (!supportsSystemOverlay) return;
     try {
@@ -137,37 +270,17 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
   }
 
   @override
-  Future<bool> injectTextDelta({
-    required String delta,
-    required bool autoPasteFallback,
-    required bool usesSpaces,
-  }) async {
-    if (delta.isEmpty) return true;
-    if (!supportsSystemOverlay) return true;
-    try {
-      final injected = await _channel.invokeMethod<bool>(
-        'injectTextDelta',
-        {
-          'delta': delta,
-          'autoPasteFallback': autoPasteFallback,
-          'usesSpaces': usesSpaces,
-        },
-      );
-      return injected ?? false;
-    } on Object {
-      return false;
-    }
-  }
-
-  @override
   Stream<OverlayPlatformEvent> overlayEvents() {
     if (!supportsSystemOverlay) return const Stream.empty();
     return _events.receiveBroadcastStream().map((raw) {
       if (raw is Map) {
+        final rawLevel = raw['level'];
         return OverlayPlatformEvent(
           type: raw['event']?.toString() ?? 'unknown',
           languageCode: raw['language']?.toString(),
           message: raw['message']?.toString(),
+          json: raw['json']?.toString(),
+          audioLevel: rawLevel is num ? rawLevel.toDouble() : 0.0,
         );
       }
       return const OverlayPlatformEvent(type: 'unknown');

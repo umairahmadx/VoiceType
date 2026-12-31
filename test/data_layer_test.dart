@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:voicetype/data/repositories/pack_repository.dart';
+import 'package:voicetype/data/services/overlay_platform_service.dart';
 import 'package:voicetype/data/services/pack_download_service.dart';
 import 'package:voicetype/data/services/tinyasr_runtime.dart';
 import 'package:voicetype/domain/app_states.dart';
@@ -36,7 +38,67 @@ class _FakeHttpClientAdapter implements HttpClientAdapter {
 
 void main() {
   group('DioPackDownloadService', () {
-    test('streams bytes and reports progress', () async {
+    test('downloads gzipped pack, silero_vad, and tinypar to disk atomically', () async {
+      final tempDir = Directory.systemTemp.createTempSync('voicetype_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final requestedUrls = <String>[];
+      final fakeModelBytes = Uint8List.fromList(List<int>.filled(64, 7));
+      final fakeGzBytes = Uint8List.fromList(gzip.encode(fakeModelBytes));
+
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeHttpClientAdapter((options, _, _) async {
+        requestedUrls.add(options.uri.toString());
+        return ResponseBody.fromBytes(
+          fakeGzBytes,
+          200,
+          headers: {
+            Headers.contentLengthHeader: ['${fakeGzBytes.length}'],
+          },
+        );
+      });
+      final service = DioPackDownloadService(dio: dio);
+      final progressValues = <double>[];
+
+      await service.downloadPack(
+        packId: 'ar',
+        modelsDirectory: tempDir.path,
+        onProgress: progressValues.add,
+      );
+
+      expect(requestedUrls, contains(TinyAsrCatalog.sileroVadUrl));
+      expect(requestedUrls, contains(TinyAsrCatalog.tinyparUrl));
+      expect(requestedUrls, contains(TinyAsrCatalog.packById('ar').huggingFaceUrl));
+      expect(File('${tempDir.path}/silero_vad.onnx').readAsBytesSync(), fakeModelBytes);
+      expect(File('${tempDir.path}/tinypar.tpar').readAsBytesSync(), fakeModelBytes);
+      expect(File('${tempDir.path}/ar.tzf').readAsBytesSync(), fakeModelBytes);
+      expect(File('${tempDir.path}/ar.tzf.gz.part').existsSync(), isFalse);
+      expect(progressValues.last, 1.0);
+    });
+
+    test('rejects corrupted non-gzip payload and cleans up temp file', () async {
+      final tempDir = Directory.systemTemp.createTempSync('voicetype_corrupt_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeHttpClientAdapter((_, _, _) async {
+        return ResponseBody.fromString('not-a-gzip-file', 200);
+      });
+      final service = DioPackDownloadService(dio: dio);
+
+      await expectLater(
+        () => service.downloadPack(
+          packId: 'ar',
+          modelsDirectory: tempDir.path,
+          onProgress: (_) {},
+        ),
+        throwsA(isA<PackDownloadException>()),
+      );
+      expect(File('${tempDir.path}/silero_vad.onnx').existsSync(), isFalse);
+      expect(File('${tempDir.path}/silero_vad.onnx.gz.part').existsSync(), isFalse);
+    });
+
+    test('streams bytes in-memory when modelsDirectory is null', () async {
       final dio = Dio();
       dio.httpClientAdapter = _FakeHttpClientAdapter((options, _, _) async {
         final chunk = Uint8List.fromList([1, 2, 3, 4]);
@@ -139,7 +201,7 @@ void main() {
   });
 
   group('PackRepository', () {
-    test('protects preloaded packs and cancels download cleanly', () async {
+    test('allows removing any pack when diskBacked is true and respects preloaded flag otherwise', () async {
       final dio = Dio();
       dio.httpClientAdapter = _FakeHttpClientAdapter(
         (_, _, _) async => ResponseBody.fromBytes([1, 2, 3], 200),
@@ -150,51 +212,33 @@ void main() {
       addTearDown(repo.dispose);
 
       expect(repo.canRemove('en-ru-uk'), isFalse);
-      expect(repo.canRemove('hi-ur-mr'), isTrue);
-      expect(repo.canRemove('nonexistent'), isFalse);
+      expect(repo.canRemove('en-ru-uk', diskBacked: true), isTrue);
+      expect(repo.canRemove('hi-mr-ur'), isTrue);
+      expect(repo.canRemove('nonexistent', diskBacked: true), isFalse);
     });
   });
 
-  group('TinyAsrPreviewRuntime', () {
-    test('closes previous stream and prevents old cancel from killing new session', () async {
-      final runtime = TinyAsrPreviewRuntime(
-        tickInterval: const Duration(milliseconds: 20),
+  group('NativeTinyAsrRuntime', () {
+    test('reports error honestly on non-Android platforms (zero fake transcript)', () async {
+      final runtime = NativeTinyAsrRuntime(
+        platformService: _NonAndroidOverlayStub(),
       );
       addTearDown(runtime.dispose);
 
-      final lang = TinyAsrCatalog.languageByCode('en');
-      const settings = EngineSettings();
-
-      var session1Done = false;
-      final s1 = runtime.startSession(language: lang, settings: settings).listen(
-            (_) {},
-            onDone: () => session1Done = true,
-          );
-
-      final s2Events = <DictationUpdate>[];
-      final s2Done = Completer<void>();
-      final s2 = runtime.startSession(language: lang, settings: settings).listen(
-            s2Events.add,
-            onDone: s2Done.complete,
-          );
-
-      await s1.cancel();
-      await s2Done.future.timeout(const Duration(seconds: 2));
-      await s2.cancel();
-
-      expect(s2Events, isNotEmpty);
-      expect(session1Done, isFalse); // s1 was cancelled, not left leaking
-    });
-
-    test('tokenizes 1-2 word spaced phrases without chopping into 3-rune chunks', () {
-      expect(
-        TinyAsrPreviewRuntime.tokenizePhrase('Hello world', usesSpaces: true),
-        ['Hello', 'world'],
-      );
-      expect(
-        TinyAsrPreviewRuntime.tokenizePhrase('你好世界啊', usesSpaces: false),
-        ['你好世', '界啊'],
+      expect(runtime.isNativeLinked, isFalse);
+      await expectLater(
+        runtime.startSession(
+          language: TinyAsrCatalog.languageByCode('en'),
+          settings: const EngineSettings(),
+          commitToTarget: false,
+        ),
+        emitsError(isA<StateError>()),
       );
     });
   });
+}
+
+class _NonAndroidOverlayStub extends MethodChannelOverlayPlatformService {
+  @override
+  bool get supportsSystemOverlay => false;
 }

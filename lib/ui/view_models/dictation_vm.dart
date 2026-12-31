@@ -6,6 +6,7 @@ import '../../domain/app_states.dart';
 import '../../domain/language_pack.dart';
 import '../../domain/text_delta.dart';
 import '../../domain/tinyasr_catalog.dart';
+import '../../domain/tinyasr_event_parser.dart';
 import 'overlay_vm.dart';
 import 'packs_vm.dart';
 import 'providers.dart';
@@ -23,25 +24,49 @@ class DictationViewModel extends Notifier<DictationState> {
     final overlayRepo = ref.read(overlayRepositoryProvider);
     _overlayEventSub = overlayRepo.overlayEvents().listen((event) {
       if (!ref.mounted) return;
+      final packs = ref.read(packsVmProvider);
+      final lang = TinyAsrCatalog.languageByCode(
+        event.languageCode ?? packs.activeLanguageCode,
+      );
       switch (event.type) {
-        case 'start':
-          start(injectIntoTarget: true, sendToPlatform: true);
-        case 'stop':
-          stop();
+        case 'recording_started':
+          _deltaTracker.reset();
+          _sessionStartedAt = DateTime.now();
+          state = DictationState(
+            isListening: true,
+            audioLevel: 0.1,
+            injectedPreviewText: state.injectedPreviewText,
+          );
+        case 'asr_events':
+          final parsed = TinyAsrEventParser.parseJsonArray(event.json);
+          _handleUpdate(
+            DictationUpdate(
+              events: parsed,
+              audioLevel: event.audioLevel.clamp(0.0, 1.0),
+            ),
+            language: lang,
+            injectIntoTarget: true,
+          );
+        case 'recording_stopped':
+          _finishLocalState();
         case 'hidden':
           stop();
           ref.read(overlayVmProvider.notifier).markStoppedExternally();
         case 'error':
-          final msg = event.message ?? 'Overlay service error.';
-          stop();
-          ref
-              .read(overlayVmProvider.notifier)
-              .markStoppedExternally(errorMessage: msg);
-          state = state.copyWith(errorMessage: msg);
+          final msg = event.message ?? 'TinyASR engine error.';
+          _finishLocalState(errorMessage: msg);
+          final lower = msg.toLowerCase();
+          if (lower.contains('overlay') ||
+              lower.contains('display over other apps') ||
+              lower.contains('foreground service')) {
+            ref
+                .read(overlayVmProvider.notifier)
+                .markStoppedExternally(errorMessage: msg);
+          }
       }
     });
 
-    // Stop active dictation immediately if its pack is removed.
+    // Stop active dictation immediately if its pack is removed or switched.
     ref.listen<PacksState>(packsVmProvider, (prev, next) {
       if (!state.isListening) return;
       final lang = TinyAsrCatalog.languageByCode(next.activeLanguageCode);
@@ -62,36 +87,65 @@ class DictationViewModel extends Notifier<DictationState> {
     return const DictationState();
   }
 
-  void toggle({bool injectIntoTarget = false, bool sendToPlatform = false}) {
+  void toggle({bool injectIntoTarget = false, bool commitToTarget = false}) {
     if (state.isListening) {
       stop();
     } else {
       start(
         injectIntoTarget: injectIntoTarget,
-        sendToPlatform: sendToPlatform,
+        commitToTarget: commitToTarget,
       );
     }
   }
 
-  void start({bool injectIntoTarget = false, bool sendToPlatform = false}) {
+  void start({bool injectIntoTarget = false, bool commitToTarget = false}) {
     final packsState = ref.read(packsVmProvider);
     final language =
         TinyAsrCatalog.languageByCode(packsState.activeLanguageCode);
+    final overlayRepo = ref.read(overlayRepositoryProvider);
+
     if (!packsState.isInstalled(language.packId)) {
       state = state.copyWith(
         errorMessage:
             'Download the ${language.name} pack (${language.packId}) before dictating.',
       );
+      return;
+    }
+
+    final settings = ref.read(settingsVmProvider);
+
+    // Android real native path: single EventChannel subscription in build()
+    // receives recording_started -> asr_events -> recording_stopped cleanly.
+    if (overlayRepo.supportsSystemOverlay) {
+      _deltaTracker.reset();
+      _sessionStartedAt = DateTime.now();
+      state = DictationState(
+        isListening: true,
+        audioLevel: 0.08,
+        injectedPreviewText: state.injectedPreviewText,
+      );
       unawaited(
-        ref.read(overlayRepositoryProvider).syncRecordingState(
-              isRecording: false,
-            ),
+        overlayRepo
+            .startDictation(
+          packId: language.packId,
+          languageCode: language.code,
+          settings: settings.engine,
+          commitToTarget: commitToTarget,
+        )
+            .then((started) {
+          if (!ref.mounted) return;
+          if (!started && state.isListening) {
+            _finishLocalState(
+              errorMessage: state.errorMessage ??
+                  'Could not start TinyASR. Check Microphone permission and downloaded pack.',
+            );
+          }
+        }),
       );
       return;
     }
 
-    // Cancel any existing session directly without emitting an intermediate
-    // isListening=false frame.
+    // Non-Android path (Web or unit tests injecting a fake SpeechRuntime).
     final prevSub = _sessionSub;
     _sessionSub = null;
     if (prevSub != null) {
@@ -103,20 +157,20 @@ class DictationViewModel extends Notifier<DictationState> {
     _deltaTracker.reset();
     _sessionStartedAt = DateTime.now();
 
-    final settings = ref.read(settingsVmProvider);
     final runtime = ref.read(speechRuntimeProvider);
-    final overlayRepo = ref.read(overlayRepositoryProvider);
 
     state = DictationState(
       isListening: true,
-      audioLevel: 0.25,
+      audioLevel: 0.08,
       injectedPreviewText: state.injectedPreviewText,
     );
 
-    unawaited(overlayRepo.syncRecordingState(isRecording: true));
-
     _sessionSub = runtime
-        .startSession(language: language, settings: settings.engine)
+        .startSession(
+      language: language,
+      settings: settings.engine,
+      commitToTarget: commitToTarget,
+    )
         .listen(
       (update) {
         if (!ref.mounted || gen != _sessionGen) return;
@@ -124,17 +178,15 @@ class DictationViewModel extends Notifier<DictationState> {
           update,
           language: language,
           injectIntoTarget: injectIntoTarget,
-          sendToPlatform: sendToPlatform,
-          autoPasteFallback: settings.overlay.autoPasteFallback,
         );
       },
       onError: (Object error) {
         if (!ref.mounted || gen != _sessionGen) return;
-        _finishSession(errorMessage: error.toString());
+        _finishLocalState(errorMessage: error.toString());
       },
       onDone: () {
         if (!ref.mounted || gen != _sessionGen) return;
-        _finishSession();
+        _finishLocalState();
       },
     );
   }
@@ -143,8 +195,6 @@ class DictationViewModel extends Notifier<DictationState> {
     DictationUpdate update, {
     required SupportedLanguage language,
     required bool injectIntoTarget,
-    required bool sendToPlatform,
-    required bool autoPasteFallback,
   }) {
     var committedWords = List<WordTimestamp>.from(state.committedWords);
     var partialWords = state.partialWords;
@@ -189,15 +239,6 @@ class DictationViewModel extends Notifier<DictationState> {
           delta,
           usesSpaces: language.usesSpaces,
         );
-        if (sendToPlatform) {
-          unawaited(
-            ref.read(overlayRepositoryProvider).injectTextDelta(
-                  delta: delta,
-                  autoPasteFallback: autoPasteFallback,
-                  usesSpaces: language.usesSpaces,
-                ),
-          );
-        }
       }
     }
 
@@ -215,7 +256,7 @@ class DictationViewModel extends Notifier<DictationState> {
     );
   }
 
-  void _finishSession({String? errorMessage}) {
+  void _finishLocalState({String? errorMessage}) {
     final startedAt = _sessionStartedAt;
     _sessionStartedAt = null;
     final durationMs = startedAt != null
@@ -232,44 +273,24 @@ class DictationViewModel extends Notifier<DictationState> {
       errorMessage: errorMessage,
       clearError: errorMessage == null,
     );
-
-    unawaited(
-      ref.read(overlayRepositoryProvider).syncRecordingState(
-            isRecording: false,
-          ),
-    );
   }
 
-  void stop({bool notifyOverlay = true}) {
+  void stop() {
     _sessionGen++;
     final sub = _sessionSub;
     _sessionSub = null;
     if (sub != null) {
       unawaited(sub.cancel());
     }
-    ref.read(speechRuntimeProvider).stop();
 
-    final startedAt = _sessionStartedAt;
-    _sessionStartedAt = null;
-    final durationMs = startedAt != null
-        ? DateTime.now().difference(startedAt).inMilliseconds
-        : state.lastSessionDurationMs;
-
-    state = state.copyWith(
-      isListening: false,
-      audioLevel: 0.0,
-      partialWords: const [],
-      partialText: '',
-      lastSessionDurationMs: durationMs,
-    );
-
-    if (notifyOverlay) {
-      unawaited(
-        ref.read(overlayRepositoryProvider).syncRecordingState(
-              isRecording: false,
-            ),
-      );
+    final overlayRepo = ref.read(overlayRepositoryProvider);
+    if (overlayRepo.supportsSystemOverlay) {
+      unawaited(overlayRepo.stopDictation());
+    } else {
+      ref.read(speechRuntimeProvider).stop();
     }
+
+    _finishLocalState();
   }
 
   void clearTranscript() {

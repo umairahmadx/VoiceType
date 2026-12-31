@@ -7,7 +7,6 @@ import '../services/pack_download_service.dart';
 ///
 /// Enforces:
 /// - Only valid catalog `packId`s can be downloaded or removed.
-/// - Preloaded packs (derived from `LanguagePack.isPreloaded`) cannot be removed.
 /// - Cancelling/removing a pack aborts its active Dio `CancelToken` so an
 ///   in-flight transfer can never resurrect a deleted pack.
 class PackRepository {
@@ -19,6 +18,7 @@ class PackRepository {
   Future<bool> downloadPack({
     required String packId,
     required void Function(double progress) onProgress,
+    String? modelsDirectory,
   }) async {
     if (TinyAsrCatalog.packByIdOrNull(packId) == null) {
       throw PackDownloadException('Unknown language pack: $packId');
@@ -31,6 +31,7 @@ class PackRepository {
         packId: packId,
         onProgress: onProgress,
         cancelToken: token,
+        modelsDirectory: modelsDirectory,
       );
       if (token.isCancelled || _activeTokens[packId] != token) {
         return false;
@@ -50,9 +51,10 @@ class PackRepository {
     }
   }
 
-  bool canRemove(String packId) {
+  bool canRemove(String packId, {bool diskBacked = false}) {
     final pack = TinyAsrCatalog.packByIdOrNull(packId);
     if (pack == null) return false;
+    if (diskBacked) return true;
     return !pack.isPreloaded;
   }
 

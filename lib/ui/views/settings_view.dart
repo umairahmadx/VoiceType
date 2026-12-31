@@ -143,15 +143,31 @@ class SettingsView extends ConsumerWidget {
                             .setBubbleSnapToEdge(v),
                       ),
                       SwitchListTile(
-                        title: const Text('Clipboard paste fallback'),
+                        title: const Text('Clipboard fallback'),
                         subtitle: const Text(
-                          'Saves & restores clipboard if an app blocks ACTION_SET_TEXT',
+                          'Copies spoken text to clipboard when VoiceType Keyboard is not active',
                         ),
                         value: settings.overlay.autoPasteFallback,
                         onChanged: (v) => ref
                             .read(settingsVmProvider.notifier)
                             .setAutoPasteFallback(v),
                       ),
+                      if (supportsOverlay) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const Icon(Icons.keyboard_alt_outlined),
+                          title: const Text('Switch to VoiceType Keyboard'),
+                          subtitle: const Text(
+                            'Opens Android input method picker for direct typing in any app',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => unawaited(
+                            ref
+                                .read(permissionsVmProvider.notifier)
+                                .openImePicker(),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -202,20 +218,40 @@ class SettingsView extends ConsumerWidget {
                             .setLowCpuMode(v),
                       ),
                       const Divider(height: 1),
-                      ListTile(
-                        title: const Text('Second-pass beam width'),
-                        subtitle: const Text(
-                          '4 = highest accuracy · 1 = fastest greedy',
-                        ),
-                        trailing: SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment(value: 1, label: Text('1')),
-                            ButtonSegment(value: 4, label: Text('4')),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Second-pass beam width',
+                              style: textTheme.bodyLarge,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '4 = highest accuracy · 1 = fastest greedy',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SegmentedButton<int>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: 1,
+                                  label: Text('1 · Fast'),
+                                ),
+                                ButtonSegment(
+                                  value: 4,
+                                  label: Text('4 · Accurate'),
+                                ),
+                              ],
+                              selected: {settings.engine.beamWidth},
+                              onSelectionChanged: (s) => ref
+                                  .read(settingsVmProvider.notifier)
+                                  .setBeamWidth(s.first),
+                            ),
                           ],
-                          selected: {settings.engine.beamWidth},
-                          onSelectionChanged: (s) => ref
-                              .read(settingsVmProvider.notifier)
-                              .setBeamWidth(s.first),
                         ),
                       ),
                       const Divider(height: 1),
@@ -255,28 +291,46 @@ class SettingsView extends ConsumerWidget {
                   ),
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.palette_outlined),
-                        title: const Text('Theme'),
-                        trailing: SegmentedButton<AppThemePreference>(
-                          segments: const [
-                            ButtonSegment(
-                              value: AppThemePreference.system,
-                              icon: Icon(Icons.brightness_auto, size: 16),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.palette_outlined,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 12),
+                                Text('Theme', style: textTheme.bodyLarge),
+                              ],
                             ),
-                            ButtonSegment(
-                              value: AppThemePreference.light,
-                              icon: Icon(Icons.light_mode_outlined, size: 16),
-                            ),
-                            ButtonSegment(
-                              value: AppThemePreference.dark,
-                              icon: Icon(Icons.dark_mode_outlined, size: 16),
+                            const SizedBox(height: 10),
+                            SegmentedButton<AppThemePreference>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: AppThemePreference.system,
+                                  icon: Icon(Icons.brightness_auto, size: 16),
+                                  label: Text('Auto'),
+                                ),
+                                ButtonSegment(
+                                  value: AppThemePreference.light,
+                                  icon: Icon(Icons.light_mode_outlined, size: 16),
+                                  label: Text('Light'),
+                                ),
+                                ButtonSegment(
+                                  value: AppThemePreference.dark,
+                                  icon: Icon(Icons.dark_mode_outlined, size: 16),
+                                  label: Text('Dark'),
+                                ),
+                              ],
+                              selected: {settings.themePreference},
+                              onSelectionChanged: (s) => ref
+                                  .read(settingsVmProvider.notifier)
+                                  .setThemePreference(s.first),
                             ),
                           ],
-                          selected: {settings.themePreference},
-                          onSelectionChanged: (s) => ref
-                              .read(settingsVmProvider.notifier)
-                              .setThemePreference(s.first),
                         ),
                       ),
                       const Divider(height: 1),

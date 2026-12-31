@@ -15,7 +15,7 @@ enum AppThemePreference {
 enum PermissionKey {
   microphone,
   overlay,
-  accessibility,
+  ime,
   notifications,
 }
 
@@ -23,20 +23,20 @@ class PermissionStatusState {
   const PermissionStatusState({
     this.microphone = false,
     this.overlay = false,
-    this.accessibility = false,
+    this.ime = false,
     this.notifications = false,
   });
 
   final bool microphone;
   final bool overlay;
-  final bool accessibility;
+  final bool ime;
   final bool notifications;
 
   bool isGranted(PermissionKey key) {
     return switch (key) {
       PermissionKey.microphone => microphone,
       PermissionKey.overlay => overlay,
-      PermissionKey.accessibility => accessibility,
+      PermissionKey.ime => ime,
       PermissionKey.notifications => notifications,
     };
   }
@@ -44,21 +44,21 @@ class PermissionStatusState {
   int get grantedCount =>
       (microphone ? 1 : 0) +
       (overlay ? 1 : 0) +
-      (accessibility ? 1 : 0) +
+      (ime ? 1 : 0) +
       (notifications ? 1 : 0);
 
-  bool get allCoreGranted => microphone && overlay && accessibility;
+  bool get allCoreGranted => microphone && overlay && ime;
 
   PermissionStatusState copyWith({
     bool? microphone,
     bool? overlay,
-    bool? accessibility,
+    bool? ime,
     bool? notifications,
   }) {
     return PermissionStatusState(
       microphone: microphone ?? this.microphone,
       overlay: overlay ?? this.overlay,
-      accessibility: accessibility ?? this.accessibility,
+      ime: ime ?? this.ime,
       notifications: notifications ?? this.notifications,
     );
   }
@@ -192,12 +192,16 @@ class PacksState {
     this.downloadProgress = const {},
     this.downloadErrors = const {},
     this.activeLanguageCode = 'en',
+    this.hasTinyPar = false,
+    this.diskSynced = false,
   });
 
   final Set<String> installedPackIds;
   final Map<String, double> downloadProgress;
   final Map<String, String> downloadErrors;
   final String activeLanguageCode;
+  final bool hasTinyPar;
+  final bool diskSynced;
 
   bool isInstalled(String packId) => installedPackIds.contains(packId);
   bool isDownloading(String packId) => downloadProgress.containsKey(packId);
@@ -207,12 +211,16 @@ class PacksState {
     Map<String, double>? downloadProgress,
     Map<String, String>? downloadErrors,
     String? activeLanguageCode,
+    bool? hasTinyPar,
+    bool? diskSynced,
   }) {
     return PacksState(
       installedPackIds: installedPackIds ?? this.installedPackIds,
       downloadProgress: downloadProgress ?? this.downloadProgress,
       downloadErrors: downloadErrors ?? this.downloadErrors,
       activeLanguageCode: activeLanguageCode ?? this.activeLanguageCode,
+      hasTinyPar: hasTinyPar ?? this.hasTinyPar,
+      diskSynced: diskSynced ?? this.diskSynced,
     );
   }
 }
@@ -301,14 +309,33 @@ class DictationUpdate {
   final double? detectedConfidence;
 }
 
+class NativeEngineStatus {
+  const NativeEngineStatus({
+    this.loaded = false,
+    this.version = 0,
+    this.error,
+  });
+
+  final bool loaded;
+  final int version;
+  final String? error;
+}
+
 class OverlayPlatformEvent {
   const OverlayPlatformEvent({
     required this.type,
     this.languageCode,
     this.message,
+    this.json,
+    this.audioLevel = 0.0,
   });
 
-  final String type; // 'start' | 'stop' | 'error' | 'hidden'
+  /// Event types emitted by Android `TinyAsrEngineManager` & `FloatingMicService`:
+  /// `'recording_started'` | `'recording_stopped'` | `'asr_events'` | `'hidden'` | `'error'`
+  final String type;
   final String? languageCode;
   final String? message;
+  final String? json;
+  final double audioLevel;
 }
+

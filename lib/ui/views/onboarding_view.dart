@@ -49,11 +49,11 @@ class _OnboardingViewState extends ConsumerState<OnboardingView> {
       badge: 'Extension Flow Button',
       title: 'Tap Anywhere.\nSpeak. It Types.',
       subtitle:
-          'Enable the floating bubble on Android to dictate directly into any chat, email, or note app via AccessibilityService — using incremental delta injection so text never duplicates.',
+          'Enable the single system-wide floating mic bubble and VoiceType Voice Keyboard (IME) on Android — Play-Protect-safe direct typing powered by real offline TinyASR.',
       stats: [
         ('2-Pass', 'live + beam=4'),
         ('Silero', 'built-in VAD'),
-        ('tinypar', 'paragraphs'),
+        ('IME', 'direct typing'),
       ],
     ),
   ];
