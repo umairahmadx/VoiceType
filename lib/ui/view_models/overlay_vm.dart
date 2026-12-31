@@ -46,10 +46,12 @@ class OverlayViewModel extends Notifier<OverlayStateModel> {
       if (started) {
         state = const OverlayStateModel(mode: OverlayMode.systemOverlay);
       } else {
+        // Just-in-time permission prompt when overlay permission is missing.
+        await repo.requestPermission(PermissionKey.overlay);
+        if (!ref.mounted || seq != _transitionSeq) return;
         state = const OverlayStateModel(
           mode: OverlayMode.off,
-          errorMessage:
-              'Could not start system overlay. Grant "Display Over Other Apps" first.',
+          errorMessage: 'Enable "Display Over Other Apps" then toggle again.',
         );
       }
       return;

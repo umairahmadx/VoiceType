@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/app_states.dart';
 import '../../domain/language_pack.dart';
 import '../../domain/tinyasr_catalog.dart';
+import '../services/studio_haptics.dart';
 import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/packs_vm.dart';
 import '../view_models/providers.dart';
+import '../view_models/settings_vm.dart';
 import '../widgets/studio_components.dart';
 
 class LanguagesView extends ConsumerStatefulWidget {
@@ -30,6 +32,7 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
     final s = context.studio;
     final packsState = ref.watch(packsVmProvider);
     final packsNotifier = ref.read(packsVmProvider.notifier);
+    final haptics = ref.watch(settingsVmProvider.select((v) => v.hapticsEnabled));
     final diskBacked =
         ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
 
@@ -50,132 +53,114 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
     }).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Compact tabular summary bar.
-                StudioPanel(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${TinyAsrCatalog.allLanguages.length} LANGUAGES · ${TinyAsrCatalog.packs.length} PACKS · ${packsNotifier.totalInstalledMiB.toStringAsFixed(1)} MB',
-                          style: StudioTheme.monoStyle.copyWith(
-                            color: s.muted,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      TallyDot(
-                        color: packsState.installedPackIds.isNotEmpty
-                            ? s.sage
-                            : s.muted,
-                        size: 6,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${packsState.installedPackIds.length} READY',
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: s.ink,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+                // Compact 3-tile visual stat strip.
+                Row(
+                  children: [
+                    _StatTile(
+                      label: 'LANGS',
+                      value: '${TinyAsrCatalog.allLanguages.length}',
+                    ),
+                    const SizedBox(width: 8),
+                    _StatTile(
+                      label: 'READY',
+                      value: '${packsState.installedPackIds.length}',
+                      dotColor: packsState.installedPackIds.isNotEmpty
+                          ? s.sage
+                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                    _StatTile(
+                      label: 'DISK',
+                      value:
+                          '${packsNotifier.totalInstalledMiB.toStringAsFixed(0)} MB',
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
 
-                // Hairline search bar.
                 TextField(
                   onChanged: (v) => setState(() => _query = v),
-                  style: TextStyle(color: s.ink, fontSize: 14),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: 'Search Hindi, Urdu, Arabic, ja, uz-Cyrl...',
-                    hintStyle: TextStyle(color: s.muted, fontSize: 13.5),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 18,
-                      color: s.muted,
-                    ),
-                    filled: true,
-                    fillColor: s.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: s.hairline),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: s.hairline),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: s.ink),
-                    ),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded, size: 19),
+                    hintText: 'Hinglish, Hindi, Urdu, Arabic, ja...',
                   ),
                 ),
                 const SizedBox(height: 10),
 
-                // Minimal horizontal pill filter bar.
+                // Predefined M3 FilterChip + ChoiceChip strip.
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _FilterPill(
-                        label: 'INSTALLED',
+                      FilterChip(
+                        label: const Text('INSTALLED'),
                         selected: _onlyInstalled,
-                        onTap: () =>
-                            setState(() => _onlyInstalled = !_onlyInstalled),
+                        onSelected: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          setState(() => _onlyInstalled = v);
+                        },
                       ),
                       const SizedBox(width: 6),
-                      _FilterPill(
-                        label: 'RTL',
+                      FilterChip(
+                        label: const Text('RTL'),
                         selected: _onlyRtl,
-                        onTap: () => setState(() => _onlyRtl = !_onlyRtl),
+                        onSelected: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          setState(() => _onlyRtl = v);
+                        },
                       ),
                       const SizedBox(width: 6),
                       for (final region in LanguageRegion.values) ...[
-                        _FilterPill(
-                          label: region.label.toUpperCase(),
+                        ChoiceChip(
+                          label: Text(region.label.toUpperCase()),
                           selected: _region == region,
-                          onTap: () => setState(() => _region = region),
+                          onSelected: (_) {
+                            StudioHaptics.tick(enabled: haptics);
+                            setState(() => _region = region);
+                          },
                         ),
                         const SizedBox(width: 6),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 if (filteredPacks.isEmpty)
-                  StudioPanel(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
-                    child: Center(
-                      child: Text(
-                        'No packs match your filter.',
-                        style: Theme.of(context).textTheme.bodySmall,
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 36),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 28,
+                            color: s.muted,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'No matching packs',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
                   )
                 else
                   for (final pack in filteredPacks) ...[
-                    _PackModuleCard(
+                    _PackCard(
                       pack: pack,
                       packsState: packsState,
                       allowRemove: diskBacked || !pack.isPreloaded,
+                      haptics: haptics,
                       query: _query,
                       region: _region,
                       onlyRtl: _onlyRtl,
@@ -184,6 +169,7 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
                       onCancel: () => packsNotifier.cancelDownload(pack.id),
                       onRemove: () => packsNotifier.removePack(pack.id),
                       onSelectLanguage: (code) {
+                        StudioHaptics.tick(enabled: haptics);
                         packsNotifier.selectLanguage(code);
                         ref.read(selectedTabVmProvider.notifier).select(0);
                       },
@@ -199,37 +185,53 @@ class _LanguagesViewState extends ConsumerState<LanguagesView> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
+class _StatTile extends StatelessWidget {
+  const _StatTile({
     required this.label,
-    required this.selected,
-    required this.onTap,
+    required this.value,
+    this.dotColor,
   });
 
   final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final String value;
+  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
     final s = context.studio;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? s.ink : s.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? s.ink : s.hairline),
-        ),
-        child: Text(
-          label,
-          style: StudioTheme.monoStyle.copyWith(
-            color: selected ? s.surface : s.muted,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    label,
+                    style: StudioTheme.monoStyle.copyWith(
+                      color: s.muted,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (dotColor != null) ...[
+                    const Spacer(),
+                    TallyDot(color: dotColor!, size: 6),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: StudioTheme.monoStyle.copyWith(
+                  color: s.ink,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -237,11 +239,12 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-class _PackModuleCard extends StatelessWidget {
-  const _PackModuleCard({
+class _PackCard extends StatelessWidget {
+  const _PackCard({
     required this.pack,
     required this.packsState,
     required this.allowRemove,
+    required this.haptics,
     required this.query,
     required this.region,
     required this.onlyRtl,
@@ -254,6 +257,7 @@ class _PackModuleCard extends StatelessWidget {
   final LanguagePack pack;
   final PacksState packsState;
   final bool allowRemove;
+  final bool haptics;
   final String query;
   final LanguageRegion region;
   final bool onlyRtl;
@@ -268,6 +272,7 @@ class _PackModuleCard extends StatelessWidget {
     final installed = packsState.isInstalled(pack.id);
     final progress = packsState.downloadProgress[pack.id];
     final error = packsState.downloadErrors[pack.id];
+    final isHinglishPack = pack.id == 'vani-en-hi-te-roman';
 
     final visibleLanguages = pack.languages.where((lang) {
       if (onlyRtl && !lang.isRtl) return false;
@@ -280,138 +285,115 @@ class _PackModuleCard extends StatelessWidget {
           pack.id.toLowerCase().contains(q);
     }).toList();
 
-    return StudioPanel(
-      borderColor: installed ? s.sage.withValues(alpha: 0.35) : s.hairline,
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: installed
+              ? s.sage.withValues(alpha: 0.4)
+              : isHinglishPack
+                  ? s.vermilion.withValues(alpha: 0.45)
+                  : s.hairline,
+        ),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            child: Row(
-              children: [
-                TallyDot(
-                  color: installed ? s.sage : s.hairline,
-                  size: 7,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pack.fileName,
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: s.ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${pack.sizeMiB.toStringAsFixed(1)} MB · ${pack.languages.length} ${pack.languages.length == 1 ? 'entry' : 'entries'}',
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: s.muted,
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (progress != null)
-                  Row(
+          ListTile(
+            dense: true,
+            leading: TallyDot(
+              color: installed
+                  ? s.sage
+                  : isHinglishPack
+                      ? s.vermilion
+                      : s.hairline,
+              size: 8,
+            ),
+            title: Text(
+              isHinglishPack ? 'Hinglish / Tenglish (Native)' : pack.id,
+              style: StudioTheme.monoStyle.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            subtitle: Text(
+              '${pack.sizeMiB.toStringAsFixed(1)} MB · ${isHinglishPack ? 'a–z + EN' : pack.fileName}',
+              style: StudioTheme.monoStyle.copyWith(fontSize: 10, color: s.muted),
+            ),
+            trailing: progress != null
+                ? Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 64,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 4,
-                            color: s.vermilion,
-                            backgroundColor: s.surfaceSubtle,
-                          ),
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 2.5,
+                          color: s.vermilion,
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Cancel download',
                         visualDensity: VisualDensity.compact,
-                        onPressed: onCancel,
-                        icon: Icon(Icons.close_rounded, size: 17, color: s.muted),
+                        tooltip: 'Cancel',
+                        icon: const Icon(Icons.close_rounded, size: 17),
+                        onPressed: () {
+                          StudioHaptics.tick(enabled: haptics);
+                          onCancel();
+                        },
                       ),
                     ],
                   )
-                else if (installed)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'OFFLINE',
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: s.sage,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                        ),
+                : installed
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.offline_pin_rounded,
+                              size: 18, color: s.sage),
+                          if (allowRemove)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'Remove',
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                              ),
+                              onPressed: () {
+                                StudioHaptics.tick(enabled: haptics);
+                                onRemove();
+                              },
+                            ),
+                        ],
+                      )
+                    : IconButton.filledTonal(
+                        tooltip: 'Download',
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        onPressed: () {
+                          StudioHaptics.tick(enabled: haptics);
+                          onDownload();
+                        },
                       ),
-                      if (allowRemove)
-                        IconButton(
-                          tooltip: 'Remove pack',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: onRemove,
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            size: 17,
-                            color: s.muted,
-                          ),
-                        ),
-                    ],
-                  )
-                else
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: s.ink,
-                      side: BorderSide(color: s.hairline),
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                    ),
-                    onPressed: onDownload,
-                    child: Text(
-                      'DOWNLOAD',
-                      style: StudioTheme.monoStyle.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
           ),
           if (error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: Text(
-                error,
-                style: TextStyle(color: s.vermilion, fontSize: 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  error,
+                  style: TextStyle(color: s.vermilion, fontSize: 11.5),
+                ),
               ),
             ),
-          Divider(height: 1, color: s.hairline),
+          const Divider(height: 1),
           for (var i = 0; i < visibleLanguages.length; i++) ...[
-            _LanguageRow(
+            _LanguageTile(
               lang: visibleLanguages[i],
               isActive:
                   packsState.activeLanguageCode == visibleLanguages[i].code,
               onTap: () => onSelectLanguage(visibleLanguages[i].code),
             ),
             if (i < visibleLanguages.length - 1)
-              Divider(height: 1, indent: 14, endIndent: 14, color: s.hairline),
+              const Divider(height: 1, indent: 16, endIndent: 16),
           ],
         ],
       ),
@@ -419,8 +401,8 @@ class _PackModuleCard extends StatelessWidget {
   }
 }
 
-class _LanguageRow extends StatelessWidget {
-  const _LanguageRow({
+class _LanguageTile extends StatelessWidget {
+  const _LanguageTile({
     required this.lang,
     required this.isActive,
     required this.onTap,
@@ -434,103 +416,58 @@ class _LanguageRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.studio;
     final b = lang.benchmark;
-
-    return InkWell(
+    return ListTile(
+      dense: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 44,
-              child: Text(
-                lang.code.length > 5
-                    ? lang.code.substring(0, 2).toUpperCase()
-                    : lang.code.toUpperCase(),
-                style: StudioTheme.monoStyle.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: isActive ? s.vermilion : s.muted,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          lang.name,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: isActive ? s.ink : s.ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        lang.nativeName,
-                        textDirection:
-                            lang.isRtl ? TextDirection.rtl : TextDirection.ltr,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: s.muted,
-                        ),
-                      ),
-                      if (lang.isRtl) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: s.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: s.hairline),
-                          ),
-                          child: Text(
-                            'RTL',
-                            style: StudioTheme.monoStyle.copyWith(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: s.muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (b.fleursWer != null || b.cv17Wer != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        b.fleursWer != null
-                            ? 'WER ${b.fleursWer}%${b.mlKitFleursWer != null ? '  ·  ML KIT ${b.mlKitFleursWer}%' : ''}'
-                            : 'CV17 ${b.cv17Wer}%',
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: s.muted,
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (isActive)
-              TallyDot(color: s.vermilion, size: 7)
-            else
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: s.hairline,
-              ),
-          ],
+      leading: SizedBox(
+        width: 42,
+        child: Text(
+          lang.code.length > 5
+              ? lang.code.substring(0, 2).toUpperCase()
+              : lang.code.toUpperCase(),
+          style: StudioTheme.monoStyle.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: isActive ? s.vermilion : s.muted,
+          ),
         ),
       ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              lang.name,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            lang.nativeName,
+            textDirection: lang.isRtl ? TextDirection.rtl : TextDirection.ltr,
+            style: TextStyle(fontSize: 12, color: s.muted),
+          ),
+          if (lang.isRtl) ...[
+            const SizedBox(width: 6),
+            const Chip(
+              label: Text('RTL'),
+              visualDensity: VisualDensity(horizontal: -4, vertical: -4),
+              padding: EdgeInsets.symmetric(horizontal: 4),
+            ),
+          ],
+        ],
+      ),
+      subtitle: (b.fleursWer != null || b.cv17Wer != null)
+          ? Text(
+              b.fleursWer != null
+                  ? 'WER ${b.fleursWer}%'
+                  : 'CV17 ${b.cv17Wer}%',
+              style: StudioTheme.monoStyle.copyWith(fontSize: 10, color: s.muted),
+            )
+          : null,
+      trailing: isActive
+          ? TallyDot(color: s.vermilion, size: 7)
+          : Icon(Icons.chevron_right_rounded, size: 17, color: s.hairline),
     );
   }
 }

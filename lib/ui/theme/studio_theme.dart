@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Cohesive industrial-design palette ("Studio Paper" & "Console Obsidian")
-/// inspired by Teenage Engineering / Dieter Rams hardware and Linear.
+/// applied directly to predefined Material 3 widget themes so every button,
+/// chip, card, segmented control, navigation bar, and input behaves natively.
 @immutable
 class StudioPalette extends ThemeExtension<StudioPalette> {
   const StudioPalette({
@@ -175,6 +176,134 @@ class StudioTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
       ),
+      cardTheme: CardThemeData(
+        color: p.surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: p.hairline),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: p.surface,
+        elevation: 0,
+        height: 68,
+        indicatorColor: p.ink,
+        surfaceTintColor: Colors.transparent,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          return IconThemeData(
+            size: 21,
+            color: states.contains(WidgetState.selected) ? p.surface : p.muted,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          return TextStyle(
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w600,
+            color: states.contains(WidgetState.selected) ? p.ink : p.muted,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: p.canvas,
+        indicatorColor: p.ink,
+        selectedIconTheme: IconThemeData(color: p.surface),
+        unselectedIconTheme: IconThemeData(color: p.muted),
+        selectedLabelTextStyle: TextStyle(
+          color: p.ink,
+          fontWeight: FontWeight.w700,
+          fontSize: 11.5,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          color: p.muted,
+          fontWeight: FontWeight.w600,
+          fontSize: 11.5,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          elevation: const WidgetStatePropertyAll(0),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            return states.contains(WidgetState.selected)
+                ? p.ink
+                : p.surfaceSubtle;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            return states.contains(WidgetState.selected) ? p.surface : p.muted;
+          }),
+          side: WidgetStatePropertyAll(BorderSide(color: p.hairline)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          textStyle: WidgetStatePropertyAll(
+            monoStyle.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
+          ),
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: p.surface,
+        selectedColor: p.ink,
+        secondarySelectedColor: p.ink,
+        disabledColor: p.surfaceSubtle,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        side: BorderSide(color: p.hairline),
+        shape: const StadiumBorder(),
+        checkmarkColor: p.surface,
+        labelStyle: monoStyle.copyWith(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: p.ink,
+        ),
+        secondaryLabelStyle: monoStyle.copyWith(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: p.surface,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: p.ink,
+          foregroundColor: p.surface,
+          elevation: 0,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.ink,
+          side: BorderSide(color: p.hairline),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: monoStyle.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: true,
+        fillColor: p.surface,
+        hintStyle: TextStyle(color: p.muted, fontSize: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.hairline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.hairline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.ink, width: 1.2),
+        ),
+      ),
       switchTheme: SwitchThemeData(
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.selected)
@@ -209,17 +338,17 @@ class StudioTheme {
       textTheme: TextTheme(
         headlineMedium: TextStyle(
           color: p.ink,
-          fontSize: 28,
+          fontSize: 30,
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.9,
-          height: 1.08,
+          letterSpacing: -1.1,
+          height: 1.05,
         ),
         headlineSmall: TextStyle(
           color: p.ink,
           fontSize: 22,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.6,
-          height: 1.15,
+          height: 1.12,
         ),
         titleMedium: TextStyle(
           color: p.ink,
@@ -233,38 +362,24 @@ class StudioTheme {
           fontWeight: FontWeight.w700,
           letterSpacing: -0.15,
         ),
-        bodyLarge: TextStyle(
-          color: p.ink,
-          fontSize: 15,
-          height: 1.48,
-        ),
-        bodyMedium: TextStyle(
-          color: p.ink,
-          fontSize: 14,
-          height: 1.42,
-        ),
-        bodySmall: TextStyle(
-          color: p.muted,
-          fontSize: 12.5,
-          height: 1.38,
-        ),
+        bodyLarge: TextStyle(color: p.ink, fontSize: 15, height: 1.44),
+        bodyMedium: TextStyle(color: p.ink, fontSize: 14, height: 1.4),
+        bodySmall: TextStyle(color: p.muted, fontSize: 12, height: 1.35),
         labelLarge: TextStyle(
           color: p.ink,
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.1,
         ),
         labelMedium: TextStyle(
           color: p.muted,
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
         ),
         labelSmall: TextStyle(
           color: p.muted,
           fontSize: 10.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
         ),
       ),
     );

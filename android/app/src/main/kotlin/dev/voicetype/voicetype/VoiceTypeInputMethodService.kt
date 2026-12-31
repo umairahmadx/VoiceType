@@ -107,6 +107,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
                 setStroke((1 * density).toInt(), Color.parseColor("#2B2A25"))
             }
             setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 currentInputConnection?.deleteSurroundingText(1, 0)
             }
         }
@@ -127,7 +128,10 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
                 setStroke((2 * density).toInt(), Color.parseColor("#2B2A25"))
             }
             contentDescription = "VoiceType Mic"
-            setOnClickListener { toggleDictation() }
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+                toggleDictation()
+            }
         }
         controls.addView(micButton, LinearLayout.LayoutParams(micSize, micSize))
 
@@ -141,6 +145,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
                 setStroke((1 * density).toInt(), Color.parseColor("#2B2A25"))
             }
             setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
             }
         }
@@ -169,6 +174,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
         val tinyPar = prefs.getBoolean("use_tinypar", true)
         val threads = prefs.getInt("cpu_threads", 2)
         val ctxHint = prefs.getString("context_biasing", null)
+        val hinglish = prefs.getBoolean("hinglish_transliterate", false)
 
         TinyAsrEngineManager.start(
             context = this,
@@ -180,6 +186,7 @@ class VoiceTypeInputMethodService : InputMethodService(), TinyAsrEngineManager.L
             cpuThreads = threads,
             contextHint = ctxHint,
             commitToTarget = true,
+            hinglishTransliterate = hinglish,
         )
     }
 

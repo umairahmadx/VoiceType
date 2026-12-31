@@ -219,7 +219,7 @@ class PacksViewModel extends Notifier<PacksState> {
     unawaited(
       overlayRepo.saveEnginePrefs(
         packId: lang.packId,
-        languageCode: lang.code,
+        languageCode: lang.effectiveEngineCode,
         settings: ref.read(settingsVmProvider).engine,
       ),
     );

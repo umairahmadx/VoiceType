@@ -170,6 +170,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
         val tinyPar = prefs.getBoolean("use_tinypar", true)
         val threads = prefs.getInt("cpu_threads", 2)
         val ctxHint = prefs.getString("context_biasing", null)
+        val hinglish = prefs.getBoolean("hinglish_transliterate", false)
 
         val started = TinyAsrEngineManager.start(
             context = this,
@@ -181,6 +182,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
             cpuThreads = threads,
             contextHint = ctxHint,
             commitToTarget = true,
+            hinglishTransliterate = hinglish,
         )
         if (!started) {
             promoteForeground(recording = false)
@@ -227,6 +229,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
         val view = object : ImageView(this) {
             override fun performClick(): Boolean {
                 super.performClick()
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
                 toggleRecordingFromBubble()
                 return true
             }
@@ -342,6 +345,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
                         } else {
                             (width - params.width - marginPx).coerceAtLeast(marginPx)
                         }
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         clampParams(params)
                         safeUpdateLayout(v, params)
                     }

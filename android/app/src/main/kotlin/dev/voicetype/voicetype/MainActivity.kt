@@ -86,6 +86,7 @@ class MainActivity : FlutterActivity() {
                             .putBoolean("low_cpu", call.argument<Boolean>("lowCpu") ?: false)
                             .putBoolean("use_tinypar", call.argument<Boolean>("useTinyPar") ?: true)
                             .putInt("cpu_threads", call.argument<Int>("cpuThreads") ?: 2)
+                            .putBoolean("hinglish_transliterate", call.argument<Boolean>("hinglishTransliterate") ?: false)
                             .putString("context_biasing", call.argument<String>("contextBiasing"))
                             .apply()
                         result.success(null)
@@ -101,6 +102,7 @@ class MainActivity : FlutterActivity() {
                             cpuThreads = call.argument<Int>("cpuThreads") ?: 2,
                             contextHint = call.argument<String>("contextBiasing"),
                             commitToTarget = call.argument<Boolean>("commitToTarget") ?: false,
+                            hinglishTransliterate = call.argument<Boolean>("hinglishTransliterate") ?: false,
                         )
                         result.success(ok)
                     }

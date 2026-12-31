@@ -40,6 +40,7 @@ class SupportedLanguage {
     required this.samplePhrase,
     this.isRtl = false,
     this.usesSpaces = true,
+    this.engineCode,
     this.benchmark = const BenchmarkScore(),
   });
 
@@ -51,7 +52,13 @@ class SupportedLanguage {
   final String samplePhrase;
   final bool isRtl;
   final bool usesSpaces;
+
+  /// Optional TinyASR C API slot override (e.g. Vani's unified Latin model
+  /// expects `'en'` for Hinglish/Tenglish code-switching).
+  final String? engineCode;
   final BenchmarkScore benchmark;
+
+  String get effectiveEngineCode => engineCode ?? code;
 }
 
 class LanguagePack {
@@ -61,6 +68,7 @@ class LanguagePack {
     required this.sizeMiB,
     required this.languages,
     this.isPreloaded = false,
+    this.customUrl,
   });
 
   final String id;
@@ -68,8 +76,10 @@ class LanguagePack {
   final double sizeMiB;
   final List<SupportedLanguage> languages;
   final bool isPreloaded;
+  final String? customUrl;
 
   String get huggingFaceUrl =>
+      customUrl ??
       'https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/$fileName';
 }
 

@@ -15,6 +15,10 @@ class SettingsViewModel extends Notifier<AppSettings> {
     state = state.copyWith(themePreference: preference);
   }
 
+  void setHapticsEnabled(bool value) {
+    state = state.copyWith(hapticsEnabled: value);
+  }
+
   void setAutoDetectLanguage(bool value) {
     final next = state.engine.copyWith(autoDetectLanguage: value);
     state = state.copyWith(engine: next);
@@ -51,6 +55,12 @@ class SettingsViewModel extends Notifier<AppSettings> {
     _pushEnginePrefs(next);
   }
 
+  void setHinglishTransliterate(bool value) {
+    final next = state.engine.copyWith(hinglishTransliterate: value);
+    state = state.copyWith(engine: next);
+    _pushEnginePrefs(next);
+  }
+
   void setBubbleSize(double value) {
     final next = state.overlay.copyWith(sizeDp: value);
     state = state.copyWith(overlay: next);
@@ -80,18 +90,19 @@ class SettingsViewModel extends Notifier<AppSettings> {
     unawaited(
       ref.read(overlayRepositoryProvider).saveEnginePrefs(
             packId: lang.packId,
-            languageCode: lang.code,
+            languageCode: lang.effectiveEngineCode,
             settings: engine,
           ),
     );
   }
 
   void _pushOverlayConfig(OverlayConfig config) {
-    final languageCode = ref.read(packsVmProvider).activeLanguageCode;
+    final langCode = ref.read(packsVmProvider).activeLanguageCode;
+    final lang = TinyAsrCatalog.languageByCode(langCode);
     unawaited(
       ref.read(overlayRepositoryProvider).updateOverlayConfig(
             config: config,
-            languageCode: languageCode,
+            languageCode: lang.effectiveEngineCode,
           ),
     );
   }

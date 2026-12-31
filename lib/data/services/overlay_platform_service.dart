@@ -157,6 +157,7 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
           'lowCpu': settings.lowCpuMode,
           'useTinyPar': settings.useTinyPar,
           'cpuThreads': settings.cpuThreads,
+          'hinglishTransliterate': settings.hinglishTransliterate,
           'contextBiasing':
               settings.contextBiasing.trim().isEmpty ? null : settings.contextBiasing.trim(),
         },
@@ -184,6 +185,7 @@ class MethodChannelOverlayPlatformService implements OverlayPlatformService {
           'lowCpu': settings.lowCpuMode,
           'useTinyPar': settings.useTinyPar,
           'cpuThreads': settings.cpuThreads,
+          'hinglishTransliterate': settings.hinglishTransliterate,
           'contextBiasing':
               settings.contextBiasing.trim().isEmpty ? null : settings.contextBiasing.trim(),
           'commitToTarget': commitToTarget,

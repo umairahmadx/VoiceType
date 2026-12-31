@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/app_states.dart';
+import '../services/studio_haptics.dart';
 import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/overlay_vm.dart';
@@ -23,87 +24,100 @@ class SettingsView extends ConsumerWidget {
     final perms = ref.watch(permissionsVmProvider);
     final supportsOverlay =
         ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
+    final haptics = settings.hapticsEnabled;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+            constraints: const BoxConstraints(maxWidth: 640),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const StudioGroupLabel(text: 'Appearance'),
-                StudioSegmentedControl<AppThemePreference>(
-                  options: const [
-                    (AppThemePreference.system, 'AUTO'),
-                    (AppThemePreference.light, 'PAPER'),
-                    (AppThemePreference.dark, 'OBSIDIAN'),
+                const StudioGroupLabel(text: 'Theme'),
+                SegmentedButton<AppThemePreference>(
+                  segments: const [
+                    ButtonSegment(
+                      value: AppThemePreference.system,
+                      icon: Icon(Icons.brightness_auto_rounded, size: 16),
+                      label: Text('AUTO'),
+                    ),
+                    ButtonSegment(
+                      value: AppThemePreference.light,
+                      icon: Icon(Icons.light_mode_rounded, size: 16),
+                      label: Text('PAPER'),
+                    ),
+                    ButtonSegment(
+                      value: AppThemePreference.dark,
+                      icon: Icon(Icons.dark_mode_rounded, size: 16),
+                      label: Text('DARK'),
+                    ),
                   ],
-                  selected: settings.themePreference,
-                  onChanged: (v) => ref
-                      .read(settingsVmProvider.notifier)
-                      .setThemePreference(v),
+                  selected: {settings.themePreference},
+                  onSelectionChanged: (sel) {
+                    StudioHaptics.tick(enabled: haptics);
+                    ref
+                        .read(settingsVmProvider.notifier)
+                        .setThemePreference(sel.first);
+                  },
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
-                const StudioGroupLabel(text: 'Floating Button'),
-                StudioPanel(
+                const StudioGroupLabel(text: 'Controls'),
+                Card(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SwitchListTile(
-                        title: Text(
-                          'Floating Mic Bubble',
-                          style: Theme.of(context).textTheme.titleSmall,
+                        dense: true,
+                        secondary: const Icon(Icons.vibration_rounded, size: 20),
+                        title: const Text('Haptic feedback'),
+                        value: settings.hapticsEnabled,
+                        onChanged: (v) {
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setHapticsEnabled(v);
+                          if (v) StudioHaptics.tick(enabled: true);
+                        },
+                      ),
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        dense: true,
+                        secondary: const Icon(Icons.abc_rounded, size: 20),
+                        title: const Text('Hinglish transliteration'),
+                        subtitle: const Text('Hindi → a–z'),
+                        value: settings.engine.hinglishTransliterate,
+                        onChanged: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setHinglishTransliterate(v);
+                        },
+                      ),
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        dense: true,
+                        secondary: const Icon(
+                          Icons.picture_in_picture_alt_rounded,
+                          size: 20,
                         ),
-                        subtitle: Text(
-                          overlay.mode == OverlayMode.systemOverlay
-                              ? 'Active system overlay'
-                              : overlay.mode == OverlayMode.simulator
-                                  ? 'Active preview puck'
-                                  : supportsOverlay
-                                      ? 'Single system button above all apps'
-                                      : 'Preview mode on Web/Desktop',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                        title: const Text('Floating Mic Bubble'),
                         value: overlay.isActive,
                         onChanged: overlay.isTransitioning
                             ? null
-                            : (v) => unawaited(
+                            : (v) {
+                                StudioHaptics.tick(enabled: haptics);
+                                unawaited(
                                   ref
                                       .read(overlayVmProvider.notifier)
                                       .setEnabled(v),
-                                ),
+                                );
+                              },
                       ),
-                      if (overlay.errorMessage != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 12, 10),
-                          child: Row(
-                            children: [
-                              TallyDot(color: s.vermilion, size: 6),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  overlay.errorMessage!,
-                                  style: TextStyle(
-                                    color: s.vermilion,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => ref
-                                    .read(overlayVmProvider.notifier)
-                                    .clearError(),
-                                child: const Text('OK'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      Divider(height: 1, color: s.hairline),
-                      _SliderRow(
-                        label: 'Bubble Size',
+                      const Divider(height: 1),
+                      _CompactSlider(
+                        icon: Icons.aspect_ratio_rounded,
+                        label: 'Bubble size',
                         valueLabel: '${settings.overlay.sizeDp.round()} dp',
                         value: settings.overlay.sizeDp,
                         min: 46,
@@ -113,8 +127,9 @@ class SettingsView extends ConsumerWidget {
                             .read(settingsVmProvider.notifier)
                             .setBubbleSize(v),
                       ),
-                      Divider(height: 1, color: s.hairline),
-                      _SliderRow(
+                      const Divider(height: 1),
+                      _CompactSlider(
+                        icon: Icons.opacity_rounded,
                         label: 'Opacity',
                         valueLabel:
                             '${(settings.overlay.opacity * 100).round()}%',
@@ -126,111 +141,49 @@ class SettingsView extends ConsumerWidget {
                             .read(settingsVmProvider.notifier)
                             .setBubbleOpacity(v),
                       ),
-                      Divider(height: 1, color: s.hairline),
+                      const Divider(height: 1),
                       SwitchListTile(
-                        title: Text(
-                          'Snap to screen edge',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
+                        dense: true,
+                        secondary: const Icon(Icons.dock_rounded, size: 20),
+                        title: const Text('Edge snap'),
                         value: settings.overlay.snapToEdge,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setBubbleSnapToEdge(v),
-                      ),
-                      Divider(height: 1, color: s.hairline),
-                      SwitchListTile(
-                        title: Text(
-                          'Clipboard fallback',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Copies text if VoiceType Keyboard is inactive',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        value: settings.overlay.autoPasteFallback,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setAutoPasteFallback(v),
+                        onChanged: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setBubbleSnapToEdge(v);
+                        },
                       ),
                       if (supportsOverlay) ...[
-                        Divider(height: 1, color: s.hairline),
+                        const Divider(height: 1),
                         ListTile(
-                          title: Text(
-                            'Switch to VoiceType Keyboard',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          subtitle: Text(
-                            'Open Android input method picker',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: s.muted,
-                          ),
-                          onTap: () => unawaited(
-                            ref
-                                .read(permissionsVmProvider.notifier)
-                                .openImePicker(),
-                          ),
+                          dense: true,
+                          leading: const Icon(Icons.keyboard_rounded, size: 20),
+                          title: const Text('Switch Keyboard'),
+                          trailing:
+                              const Icon(Icons.chevron_right_rounded, size: 19),
+                          onTap: () {
+                            StudioHaptics.tick(enabled: haptics);
+                            unawaited(
+                              ref
+                                  .read(permissionsVmProvider.notifier)
+                                  .openImePicker(),
+                            );
+                          },
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
                 const StudioGroupLabel(text: 'TinyASR Engine'),
-                StudioPanel(
+                Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SwitchListTile(
-                        title: Text(
-                          'Auto-detect language (tinylid)',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          '~4 MB Whisper-tiny 4-bit LID gated by VAD',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        value: settings.engine.autoDetectLanguage,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setAutoDetectLanguage(v),
-                      ),
-                      Divider(height: 1, color: s.hairline),
-                      SwitchListTile(
-                        title: Text(
-                          'Auto paragraphs (tinypar)',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          '~0.7 MB formatter for long transcripts',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        value: settings.engine.useTinyPar,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setUseTinyPar(v),
-                      ),
-                      Divider(height: 1, color: s.hairline),
-                      SwitchListTile(
-                        title: Text(
-                          'Low-CPU mode',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Lower background decode load on older phones',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        value: settings.engine.lowCpuMode,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setLowCpuMode(v),
-                      ),
-                      Divider(height: 1, color: s.hairline),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -238,100 +191,136 @@ class SettingsView extends ConsumerWidget {
                               'Second-pass beam width',
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '4 = highest accuracy · 1 = fastest greedy',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
                             const SizedBox(height: 10),
-                            StudioSegmentedControl<int>(
-                              options: const [
-                                (1, '1 · Fast'),
-                                (4, '4 · Accurate'),
+                            SegmentedButton<int>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: 1,
+                                  label: Text('1 · Fast'),
+                                ),
+                                ButtonSegment(
+                                  value: 4,
+                                  label: Text('4 · Accurate'),
+                                ),
                               ],
-                              selected: settings.engine.beamWidth,
-                              onChanged: (v) => ref
-                                  .read(settingsVmProvider.notifier)
-                                  .setBeamWidth(v),
+                              selected: {settings.engine.beamWidth},
+                              onSelectionChanged: (sel) {
+                                StudioHaptics.tick(enabled: haptics);
+                                ref
+                                    .read(settingsVmProvider.notifier)
+                                    .setBeamWidth(sel.first);
+                              },
                             ),
                           ],
                         ),
                       ),
-                      Divider(height: 1, color: s.hairline),
-                      _SliderRow(
-                        label: 'Big-core CPU threads',
-                        valueLabel: '${settings.engine.cpuThreads} threads',
+                      const Divider(height: 1),
+                      _CompactSlider(
+                        icon: Icons.memory_rounded,
+                        label: 'CPU threads',
+                        valueLabel: '${settings.engine.cpuThreads}',
                         value: settings.engine.cpuThreads.toDouble(),
                         min: 1,
                         max: 4,
                         divisions: 3,
-                        onChanged: (v) => ref
-                            .read(settingsVmProvider.notifier)
-                            .setCpuThreads(v.round()),
+                        onChanged: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setCpuThreads(v.round());
+                        },
+                      ),
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        dense: true,
+                        secondary:
+                            const Icon(Icons.wrap_text_rounded, size: 20),
+                        title: const Text('Auto paragraphs'),
+                        subtitle: const Text('tinypar · 0.7 MB'),
+                        value: settings.engine.useTinyPar,
+                        onChanged: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setUseTinyPar(v);
+                        },
+                      ),
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        dense: true,
+                        secondary:
+                            const Icon(Icons.battery_saver_rounded, size: 20),
+                        title: const Text('Low-CPU mode'),
+                        value: settings.engine.lowCpuMode,
+                        onChanged: (v) {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(settingsVmProvider.notifier)
+                              .setLowCpuMode(v);
+                        },
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
-                const StudioGroupLabel(text: 'System & License'),
-                StudioPanel(
+                const StudioGroupLabel(text: 'System'),
+                Card(
                   child: Column(
                     children: [
                       ListTile(
-                        title: Text(
-                          'Permissions Checklist',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
+                        dense: true,
+                        leading: const Icon(Icons.shield_outlined, size: 20),
+                        title: const Text('Permissions'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '${perms.grantedCount} / 4',
+                              '${perms.grantedCount}/4',
                               style: StudioTheme.monoStyle.copyWith(
                                 color: perms.allCoreGranted ? s.sage : s.muted,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(Icons.chevron_right_rounded, color: s.muted),
+                            const Icon(Icons.chevron_right_rounded, size: 19),
                           ],
                         ),
-                        onTap: () => ref
-                            .read(appStageVmProvider.notifier)
-                            .openPermissions(),
+                        onTap: () {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(appStageVmProvider.notifier)
+                              .openPermissions();
+                        },
                       ),
-                      Divider(height: 1, color: s.hairline),
+                      const Divider(height: 1),
                       ListTile(
-                        title: Text(
-                          'Replay Intro',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
+                        dense: true,
+                        leading:
+                            const Icon(Icons.play_circle_outline, size: 20),
+                        title: const Text('Intro'),
                         trailing:
-                            Icon(Icons.chevron_right_rounded, color: s.muted),
-                        onTap: () => ref
-                            .read(appStageVmProvider.notifier)
-                            .openOnboarding(),
+                            const Icon(Icons.chevron_right_rounded, size: 19),
+                        onTap: () {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(appStageVmProvider.notifier)
+                              .openOnboarding();
+                        },
                       ),
-                      Divider(height: 1, color: s.hairline),
+                      const Divider(height: 1),
                       ListTile(
-                        title: Text(
-                          'Open-Source Licenses',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'VoiceType · TinyASR (Apache-2.0) · Silero VAD (MIT)',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing:
-                            Icon(Icons.info_outline_rounded, size: 19, color: s.muted),
+                        dense: true,
+                        leading:
+                            const Icon(Icons.info_outline_rounded, size: 20),
+                        title: const Text('Licenses'),
+                        subtitle: const Text('Apache-2.0 · MIT'),
                         onTap: () => showAboutDialog(
                           context: context,
                           applicationName: 'VoiceType',
-                          applicationVersion: '2.1.0',
+                          applicationVersion: '2.2.0',
                           applicationLegalese:
-                              'Apache License 2.0\n\nSpeech engine: Telegram TinyASR (dkaraush/tinyasr, Apache-2.0)\nModels: TelegramMessenger/TinyASR (YODAS v3, CC BY 3.0)\nNetworking: Dio\nState Management: Riverpod v3\nVAD: Silero VAD (MIT)',
+                              'Apache License 2.0\n\nTinyASR: dkaraush/tinyasr (Apache-2.0)\nHinglish model: Hithere07/vani-tinyasr-en-hi-te-roman (Apache-2.0)\nVAD: Silero VAD (MIT)',
                         ),
                       ),
                     ],
@@ -346,8 +335,9 @@ class SettingsView extends ConsumerWidget {
   }
 }
 
-class _SliderRow extends StatelessWidget {
-  const _SliderRow({
+class _CompactSlider extends StatelessWidget {
+  const _CompactSlider({
+    required this.icon,
     required this.label,
     required this.valueLabel,
     required this.value,
@@ -357,6 +347,7 @@ class _SliderRow extends StatelessWidget {
     required this.onChanged,
   });
 
+  final IconData icon;
   final String label;
   final String valueLabel;
   final double value;
@@ -369,19 +360,21 @@ class _SliderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.studio;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
       child: Column(
         children: [
           Row(
             children: [
-              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              Icon(icon, size: 18, color: s.muted),
+              const SizedBox(width: 12),
+              Text(label, style: Theme.of(context).textTheme.bodyMedium),
               const Spacer(),
               Text(
                 valueLabel,
                 style: StudioTheme.monoStyle.copyWith(
-                  color: s.muted,
+                  color: s.ink,
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],

@@ -134,6 +134,7 @@ class EngineSettings {
     this.beamWidth = 4,
     this.cpuThreads = 2,
     this.contextBiasing = '',
+    this.hinglishTransliterate = false,
   });
 
   final bool autoDetectLanguage;
@@ -142,6 +143,7 @@ class EngineSettings {
   final int beamWidth;
   final int cpuThreads;
   final String contextBiasing;
+  final bool hinglishTransliterate;
 
   EngineSettings copyWith({
     bool? autoDetectLanguage,
@@ -150,6 +152,7 @@ class EngineSettings {
     int? beamWidth,
     int? cpuThreads,
     String? contextBiasing,
+    bool? hinglishTransliterate,
   }) {
     return EngineSettings(
       autoDetectLanguage: autoDetectLanguage ?? this.autoDetectLanguage,
@@ -158,6 +161,8 @@ class EngineSettings {
       beamWidth: beamWidth == 1 ? 1 : 4,
       cpuThreads: (cpuThreads ?? this.cpuThreads).clamp(1, 4),
       contextBiasing: contextBiasing ?? this.contextBiasing,
+      hinglishTransliterate:
+          hinglishTransliterate ?? this.hinglishTransliterate,
     );
   }
 }
@@ -165,21 +170,25 @@ class EngineSettings {
 class AppSettings {
   const AppSettings({
     this.themePreference = AppThemePreference.system,
+    this.hapticsEnabled = true,
     this.engine = const EngineSettings(),
     this.overlay = const OverlayConfig(),
   });
 
   final AppThemePreference themePreference;
+  final bool hapticsEnabled;
   final EngineSettings engine;
   final OverlayConfig overlay;
 
   AppSettings copyWith({
     AppThemePreference? themePreference,
+    bool? hapticsEnabled,
     EngineSettings? engine,
     OverlayConfig? overlay,
   }) {
     return AppSettings(
       themePreference: themePreference ?? this.themePreference,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       engine: engine ?? this.engine,
       overlay: overlay ?? this.overlay,
     );

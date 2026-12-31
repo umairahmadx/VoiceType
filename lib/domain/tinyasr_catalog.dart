@@ -22,6 +22,35 @@ class TinyAsrCatalog {
 
   static const List<LanguagePack> packs = [
     LanguagePack(
+      id: 'vani-en-hi-te-roman',
+      fileName: 'vani-en-hi-te-roman.tzf.gz',
+      sizeMiB: 32.9,
+      customUrl:
+          'https://huggingface.co/Hithere07/vani-tinyasr-en-hi-te-roman/resolve/main/vani-en-hi-te-roman.tzf.gz',
+      languages: [
+        SupportedLanguage(
+          code: 'hi-Latn',
+          engineCode: 'en',
+          name: 'Hinglish',
+          nativeName: 'Roman Hindi + EN',
+          packId: 'vani-en-hi-te-roman',
+          region: LanguageRegion.southAsian,
+          samplePhrase:
+              'Bhai kal meeting 5 PM confirm kar dena, main time pe aa jaunga.',
+        ),
+        SupportedLanguage(
+          code: 'te-Latn',
+          engineCode: 'en',
+          name: 'Tenglish',
+          nativeName: 'Roman Telugu + EN',
+          packId: 'vani-en-hi-te-roman',
+          region: LanguageRegion.southAsian,
+          samplePhrase:
+              'Nenu office ki veltunna, ten minutes lo call chesta.',
+        ),
+      ],
+    ),
+    LanguagePack(
       id: 'en-ru-uk',
       fileName: 'en-ru-uk.tzf.gz',
       sizeMiB: 31.9,

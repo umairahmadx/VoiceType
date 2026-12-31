@@ -6,7 +6,7 @@ import 'package:voicetype/ui/view_models/permissions_vm.dart';
 
 void main() {
   group('VoiceTypeApp MVVM widget flow', () {
-    testWidgets('navigates onboarding -> permissions -> test lab -> languages -> settings',
+    testWidgets('onboarding goes straight to Lab (no permission wall), supports Hinglish, M3 controls, and Permissions grid',
         (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
@@ -18,55 +18,52 @@ void main() {
         ),
       );
 
-      // Onboarding screen
+      // Streamlined 2-slide onboarding with zero permission jargon
       expect(find.text('VOICETYPE'), findsOneWidget);
-      expect(find.text('Offline voice.\nZero cloud.'), findsOneWidget);
+      expect(find.text('Offline.\nInstant.'), findsOneWidget);
       await tester.tap(find.text('SKIP'));
       await tester.pumpAndSettle();
 
-      // Permissions screen
+      // Goes STRAIGHT to Lab (no blocking permission wall!)
+      expect(find.text('LAB'), findsOneWidget);
+      expect(find.text('Floating Mic'), findsOneWidget);
+      expect(find.text('Hinglish'), findsOneWidget);
+
+      // Open Permissions 2x2 grid on demand via shield button
+      await tester.tap(find.byTooltip('Permissions (0/4)'));
+      await tester.pumpAndSettle();
       expect(find.text('PERMISSIONS'), findsOneWidget);
-      expect(find.text('Microphone Access'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('VoiceType Voice Keyboard (IME)'),
-        200,
-      );
-      expect(find.text('VoiceType Voice Keyboard (IME)'), findsOneWidget);
+      expect(find.text('Mic'), findsOneWidget);
+      expect(find.text('Keyboard'), findsOneWidget);
 
       container.read(permissionsVmProvider.notifier).grantAllDemo();
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Open VoiceType Studio'),
-        200,
-      );
-      await tester.tap(find.text('Open VoiceType Studio'));
+      expect(container.read(permissionsVmProvider).grantedCount, 4);
+      await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 
-      // Test Lab screen
-      expect(find.text('VOICETYPE LAB'), findsOneWidget);
-      expect(find.text('VOICE TEST STUDIO'), findsOneWidget);
-      expect(container.read(permissionsVmProvider).grantedCount, 4);
-
-      // Navigate to Languages tab
+      // Navigate to Languages tab & verify Hinglish + Urdu RTL
       await tester.tap(find.text('Languages'));
       await tester.pumpAndSettle();
-      expect(find.text('LANGUAGES & PACKS'), findsOneWidget);
+      expect(find.text('LANGUAGES'), findsOneWidget);
+      expect(find.text('Hinglish / Tenglish (Native)'), findsOneWidget);
 
-      // Search Urdu and verify RTL badge
       await tester.enterText(find.byType(TextField).first, 'Urdu');
       await tester.pumpAndSettle();
       expect(find.text('اردو'), findsOneWidget);
       expect(find.text('RTL'), findsNWidgets(2));
 
-      // Select Urdu and jump back to Test Lab
+      // Select Urdu and jump back to Lab
       await tester.tap(find.text('اردو'));
       await tester.pumpAndSettle();
-      expect(find.text('VOICETYPE LAB'), findsOneWidget);
+      expect(find.text('LAB'), findsOneWidget);
 
-      // Navigate to Settings tab and verify beam width selector is visible
+      // Navigate to Settings tab and verify predefined SegmentedButtons & toggles
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('FLOW BUTTON & SETTINGS'), findsOneWidget);
+      expect(find.text('SETTINGS'), findsOneWidget);
+      expect(find.text('Haptic feedback'), findsOneWidget);
+      expect(find.text('Hinglish transliteration'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Second-pass beam width'),
         200,

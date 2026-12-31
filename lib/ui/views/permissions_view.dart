@@ -2,45 +2,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/app_states.dart';
+import '../services/studio_haptics.dart';
 import '../theme/studio_theme.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/permissions_vm.dart';
 import '../view_models/providers.dart';
+import '../view_models/settings_vm.dart';
 import '../widgets/studio_components.dart';
 
+/// Compact 2x2 visual permissions dashboard (accessed on demand via shield
+/// button or Settings — never blocks onboarding).
 class PermissionsView extends ConsumerWidget {
   const PermissionsView({super.key});
 
   static const _items = [
-    _PermissionMeta(
-      key: PermissionKey.microphone,
-      title: 'Microphone Access',
-      androidPermission: 'RECORD_AUDIO',
-      description: 'Captures 16 kHz mono audio locally. Never uploaded.',
-      requiredForCore: true,
-    ),
-    _PermissionMeta(
-      key: PermissionKey.overlay,
-      title: 'Display Over Other Apps',
-      androidPermission: 'SYSTEM_ALERT_WINDOW',
-      description: 'Shows the single floating mic button above every app.',
-      requiredForCore: true,
-    ),
-    _PermissionMeta(
-      key: PermissionKey.ime,
-      title: 'VoiceType Voice Keyboard (IME)',
-      androidPermission: 'BIND_INPUT_METHOD',
-      description:
-          'Play-Protect-safe direct typing without AccessibilityService.',
-      requiredForCore: true,
-    ),
-    _PermissionMeta(
-      key: PermissionKey.notifications,
-      title: 'Foreground Notification',
-      androidPermission: 'POST_NOTIFICATIONS',
-      description: 'Keeps the floating mic active on Android 14+.',
-      requiredForCore: false,
-    ),
+    (PermissionKey.microphone, Icons.mic_rounded, 'Mic'),
+    (PermissionKey.overlay, Icons.layers_rounded, 'Overlay'),
+    (PermissionKey.ime, Icons.keyboard_rounded, 'Keyboard'),
+    (PermissionKey.notifications, Icons.notifications_rounded, 'Alerts'),
   ];
 
   @override
@@ -49,159 +28,125 @@ class PermissionsView extends ConsumerWidget {
     final perms = ref.watch(permissionsVmProvider);
     final supportsOverlay =
         ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
+    final haptics = ref.watch(settingsVmProvider.select((v) => v.hapticsEnabled));
 
     return Scaffold(
-      backgroundColor: s.canvas,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 520),
             child: Column(
               children: [
                 StudioHeaderBar(
-                  indexLabel: '01',
+                  indexLabel: 'OS',
                   title: 'Permissions',
-                  trailing: Text(
-                    '${perms.grantedCount} / ${_items.length}',
-                    style: StudioTheme.monoStyle.copyWith(
-                      color: perms.allCoreGranted ? s.sage : s.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${perms.grantedCount}/4',
+                        style: StudioTheme.monoStyle.copyWith(
+                          color: perms.allCoreGranted ? s.sage : s.muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Close',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          StudioHaptics.tick(enabled: haptics);
+                          ref
+                              .read(appStageVmProvider.notifier)
+                              .completePermissions();
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 19),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF6F5F1),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: s.hairline),
-                          ),
-                          child: AspectRatio(
-                            aspectRatio: 16 / 7.2,
-                            child: Image.asset(
-                              'assets/images/hero_permissions_switch.jpg',
-                              fit: BoxFit.cover,
-                            ),
+                      Card(
+                        child: AspectRatio(
+                          aspectRatio: 16 / 6.5,
+                          child: Image.asset(
+                            'assets/images/hero_permissions_switch.jpg',
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'System access,\nstrictly local.',
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontSize: 26,
-                              letterSpacing: -0.9,
-                              height: 1.08,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        supportsOverlay
-                            ? 'Permissions refresh automatically when you return from Settings.'
-                            : 'Preview mode — native Android overlays require the APK.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       StudioGroupLabel(
-                        text: 'Hardware & OS Channels',
+                        text: 'System Switches',
                         trailing: !supportsOverlay
-                            ? GestureDetector(
-                                onTap: () => ref
-                                    .read(permissionsVmProvider.notifier)
-                                    .grantAllDemo(),
-                                child: Text(
-                                  'ALLOW ALL (DEMO)',
-                                  style: StudioTheme.monoStyle.copyWith(
-                                    color: s.vermilion,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
+                            ? TextButton(
+                                onPressed: () {
+                                  StudioHaptics.success(enabled: haptics);
+                                  ref
+                                      .read(permissionsVmProvider.notifier)
+                                      .grantAllDemo();
+                                },
+                                child: const Text('ALLOW ALL'),
                               )
                             : null,
                       ),
-                      StudioPanel(
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < _items.length; i++) ...[
-                              _PermissionRow(
-                                meta: _items[i],
-                                granted: perms.isGranted(_items[i].key),
-                                onGrant: () => ref
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 1.18,
+                        children: [
+                          for (final (key, icon, label) in _items)
+                            _PermissionTile(
+                              icon: icon,
+                              label: label,
+                              granted: perms.isGranted(key),
+                              onTap: () async {
+                                StudioHaptics.tick(enabled: haptics);
+                                final ok = await ref
                                     .read(permissionsVmProvider.notifier)
-                                    .request(_items[i].key),
-                                onSwitchIme:
-                                    _items[i].key == PermissionKey.ime &&
-                                            supportsOverlay &&
-                                            perms.ime
-                                        ? () => ref
-                                            .read(
-                                              permissionsVmProvider.notifier,
-                                            )
-                                            .openImePicker()
-                                        : null,
-                              ),
-                              if (i < _items.length - 1)
-                                Divider(height: 1, color: s.hairline),
-                            ],
-                          ],
-                        ),
+                                    .request(key);
+                                if (ok) {
+                                  StudioHaptics.success(enabled: haptics);
+                                }
+                              },
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 22),
+                      if (supportsOverlay && perms.ime) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              StudioHaptics.tick(enabled: haptics);
+                              ref
+                                  .read(permissionsVmProvider.notifier)
+                                  .openImePicker();
+                            },
+                            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                            label: const Text('SWITCH KEYBOARD'),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
                       SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: s.ink,
-                            foregroundColor: s.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            elevation: 0,
-                          ),
-                          onPressed: () => ref
-                              .read(appStageVmProvider.notifier)
-                              .completePermissions(),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                perms.allCoreGranted
-                                    ? 'Open VoiceType Studio'
-                                    : 'Continue to Studio',
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(Icons.arrow_forward_rounded, size: 17),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: TextButton(
-                          onPressed: () => ref
-                              .read(appStageVmProvider.notifier)
-                              .openOnboarding(),
-                          child: Text(
-                            'BACK TO INTRO',
-                            style: StudioTheme.monoStyle.copyWith(
-                              color: s.muted,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.7,
-                            ),
-                          ),
+                        height: 50,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            StudioHaptics.tick(enabled: haptics);
+                            ref
+                                .read(appStageVmProvider.notifier)
+                                .completePermissions();
+                          },
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: const Text('Done'),
                         ),
                       ),
                     ],
@@ -216,134 +161,57 @@ class PermissionsView extends ConsumerWidget {
   }
 }
 
-class _PermissionMeta {
-  const _PermissionMeta({
-    required this.key,
-    required this.title,
-    required this.androidPermission,
-    required this.description,
-    required this.requiredForCore,
-  });
-
-  final PermissionKey key;
-  final String title;
-  final String androidPermission;
-  final String description;
-  final bool requiredForCore;
-}
-
-class _PermissionRow extends StatelessWidget {
-  const _PermissionRow({
-    required this.meta,
+class _PermissionTile extends StatelessWidget {
+  const _PermissionTile({
+    required this.icon,
+    required this.label,
     required this.granted,
-    required this.onGrant,
-    this.onSwitchIme,
+    required this.onTap,
   });
 
-  final _PermissionMeta meta;
+  final IconData icon;
+  final String label;
   final bool granted;
-  final VoidCallback onGrant;
-  final VoidCallback? onSwitchIme;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final s = context.studio;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          TallyDot(
-            color: granted ? s.sage : s.hairline,
-            size: 8,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  meta.title,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  meta.androidPermission,
-                  style: StudioTheme.monoStyle.copyWith(
-                    color: s.muted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  meta.description,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: granted ? s.sage.withValues(alpha: 0.45) : s.hairline,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (granted)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: s.sageSoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'ON',
-                    style: StudioTheme.monoStyle.copyWith(
-                      color: s.sage,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                )
-              else
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: s.ink,
-                    side: BorderSide(color: s.ink.withValues(alpha: 0.3)),
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: onGrant,
-                  child: const Text(
-                    'Enable',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
+              Row(
+                children: [
+                  Icon(icon, size: 22, color: granted ? s.sage : s.ink),
+                  const Spacer(),
+                  TallyDot(color: granted ? s.sage : s.hairline, size: 8),
+                ],
+              ),
+              const Spacer(),
+              Text(label, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                granted ? 'ON' : 'TAP TO ENABLE',
+                style: StudioTheme.monoStyle.copyWith(
+                  color: granted ? s.sage : s.vermilion,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
                 ),
-              if (onSwitchIme != null) ...[
-                const SizedBox(height: 6),
-                GestureDetector(
-                  onTap: onSwitchIme,
-                  child: Text(
-                    'SWITCH KB',
-                    style: StudioTheme.monoStyle.copyWith(
-                      color: s.vermilion,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

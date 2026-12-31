@@ -6,7 +6,7 @@ class AppStageViewModel extends Notifier<AppStage> {
   @override
   AppStage build() => AppStage.onboarding;
 
-  void completeOnboarding() => state = AppStage.permissions;
+  void completeOnboarding() => state = AppStage.studio;
   void completePermissions() => state = AppStage.studio;
   void openPermissions() => state = AppStage.permissions;
   void openOnboarding() => state = AppStage.onboarding;

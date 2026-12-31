@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:voicetype/domain/hinglish_transliterator.dart';
 import 'package:voicetype/domain/language_pack.dart';
 import 'package:voicetype/domain/text_delta.dart';
 import 'package:voicetype/domain/tinyasr_catalog.dart';
@@ -117,6 +118,36 @@ void main() {
       expect(words.length, 1);
       expect(words.first.text, 'ok');
       expect(words.first.end, 2.0); // clamped >= start
+    });
+  });
+
+  group('Hinglish support', () {
+    test('catalog includes native Hinglish/Tenglish pack mapped to en slot', () {
+      final pack = TinyAsrCatalog.packById('vani-en-hi-te-roman');
+      expect(pack.huggingFaceUrl, contains('Hithere07/vani-tinyasr-en-hi-te-roman'));
+      expect(pack.sizeMiB, closeTo(32.9, 0.2));
+      final hinglish = TinyAsrCatalog.languageByCode('hi-Latn');
+      expect(hinglish.effectiveEngineCode, 'en');
+      expect(hinglish.packId, 'vani-en-hi-te-roman');
+    });
+
+    test('transliterates Hindi Devanagari to natural Hinglish offline', () {
+      expect(
+        HinglishTransliterator.toHinglish('नमस्ते, आप कैसे हैं?'),
+        'namaste, aap kaise hain?',
+      );
+      expect(
+        HinglishTransliterator.toHinglish('भाई कल meeting 5 PM confirm कर देना।'),
+        'bhai kal meeting 5 PM confirm kar dena.',
+      );
+      expect(
+        HinglishTransliterator.toHinglish('यह बहुत अच्छा है।'),
+        'yeh bahut achha hai.',
+      );
+      expect(
+        HinglishTransliterator.toHinglish('Already English 123'),
+        'Already English 123',
+      );
     });
   });
 }

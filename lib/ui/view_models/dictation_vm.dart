@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/app_states.dart';
+import '../../domain/hinglish_transliterator.dart';
 import '../../domain/language_pack.dart';
 import '../../domain/text_delta.dart';
 import '../../domain/tinyasr_catalog.dart';
 import '../../domain/tinyasr_event_parser.dart';
+import '../services/studio_haptics.dart';
 import 'overlay_vm.dart';
 import 'packs_vm.dart';
+import 'permissions_vm.dart';
 import 'providers.dart';
 import 'settings_vm.dart';
 
@@ -54,6 +57,9 @@ class DictationViewModel extends Notifier<DictationState> {
           ref.read(overlayVmProvider.notifier).markStoppedExternally();
         case 'error':
           final msg = event.message ?? 'TinyASR engine error.';
+          StudioHaptics.error(
+            enabled: ref.read(settingsVmProvider).hapticsEnabled,
+          );
           _finishLocalState(errorMessage: msg);
           final lower = msg.toLowerCase();
           if (lower.contains('overlay') ||
@@ -88,9 +94,12 @@ class DictationViewModel extends Notifier<DictationState> {
   }
 
   void toggle({bool injectIntoTarget = false, bool commitToTarget = false}) {
+    final haptics = ref.read(settingsVmProvider).hapticsEnabled;
     if (state.isListening) {
+      StudioHaptics.stopRecording(enabled: haptics);
       stop();
     } else {
+      StudioHaptics.startRecording(enabled: haptics);
       start(
         injectIntoTarget: injectIntoTarget,
         commitToTarget: commitToTarget,
@@ -105,14 +114,34 @@ class DictationViewModel extends Notifier<DictationState> {
     final overlayRepo = ref.read(overlayRepositoryProvider);
 
     if (!packsState.isInstalled(language.packId)) {
+      StudioHaptics.error(
+        enabled: ref.read(settingsVmProvider).hapticsEnabled,
+      );
       state = state.copyWith(
-        errorMessage:
-            'Download the ${language.name} pack (${language.packId}) before dictating.',
+        errorMessage: 'Download ${language.name} pack first.',
       );
       return;
     }
 
     final settings = ref.read(settingsVmProvider);
+
+    // Just-in-time microphone permission check on Android.
+    if (overlayRepo.supportsSystemOverlay &&
+        !ref.read(permissionsVmProvider).microphone) {
+      unawaited(
+        ref
+            .read(permissionsVmProvider.notifier)
+            .request(PermissionKey.microphone)
+            .then((granted) {
+          if (!ref.mounted || !granted) return;
+          start(
+            injectIntoTarget: injectIntoTarget,
+            commitToTarget: commitToTarget,
+          );
+        }),
+      );
+      return;
+    }
 
     // Android real native path: single EventChannel subscription in build()
     // receives recording_started -> asr_events -> recording_stopped cleanly.
@@ -128,7 +157,7 @@ class DictationViewModel extends Notifier<DictationState> {
         overlayRepo
             .startDictation(
           packId: language.packId,
-          languageCode: language.code,
+          languageCode: language.effectiveEngineCode,
           settings: settings.engine,
           commitToTarget: commitToTarget,
         )
@@ -137,7 +166,7 @@ class DictationViewModel extends Notifier<DictationState> {
           if (!started && state.isListening) {
             _finishLocalState(
               errorMessage: state.errorMessage ??
-                  'Could not start TinyASR. Check Microphone permission and downloaded pack.',
+                  'Check mic permission and downloaded pack.',
             );
           }
         }),
@@ -220,15 +249,22 @@ class DictationViewModel extends Notifier<DictationState> {
       }
     }
 
-    final committedText = ScriptTextFormatter.joinTokens(
+    final romanize = ref.read(settingsVmProvider).engine.hinglishTransliterate;
+    final rawCommitted = ScriptTextFormatter.joinTokens(
       committedWords,
       usesSpaces: language.usesSpaces,
     );
-    final partialText = ScriptTextFormatter.joinPartial(
+    final rawPartial = ScriptTextFormatter.joinPartial(
       partialWords,
-      existingCommitted: committedText,
+      existingCommitted: rawCommitted,
       usesSpaces: language.usesSpaces,
     );
+    final committedText = romanize
+        ? HinglishTransliterator.toHinglish(rawCommitted)
+        : rawCommitted;
+    final partialText = romanize
+        ? HinglishTransliterator.toHinglish(rawPartial)
+        : rawPartial;
 
     var preview = state.injectedPreviewText;
     if (injectIntoTarget) {

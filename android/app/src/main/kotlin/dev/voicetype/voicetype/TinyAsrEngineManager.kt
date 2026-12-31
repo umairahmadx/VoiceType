@@ -114,6 +114,7 @@ object TinyAsrEngineManager {
         cpuThreads: Int = 2,
         contextHint: String? = null,
         commitToTarget: Boolean = false,
+        hinglishTransliterate: Boolean = false,
     ): Boolean {
         val appCtx = context.applicationContext
         if (!TinyAsrJni.isLoaded) {
@@ -169,6 +170,7 @@ object TinyAsrEngineManager {
                     threads = cpuThreads,
                     contextHint = contextHint,
                     commitToTarget = commitToTarget,
+                    hinglishTransliterate = hinglishTransliterate,
                 )
             },
             "TinyAsrWorker",
@@ -208,6 +210,7 @@ object TinyAsrEngineManager {
         threads: Int,
         contextHint: String?,
         commitToTarget: Boolean,
+        hinglishTransliterate: Boolean,
     ) {
         var audioRecord: AudioRecord? = null
         var sessionHandle = 0L
@@ -276,6 +279,7 @@ object TinyAsrEngineManager {
                             audioLevel = level,
                             languageCode = languageCode,
                             commitToTarget = commitToTarget,
+                            hinglishTransliterate = hinglishTransliterate,
                             sessionTranscript = sessionTranscript,
                         )
                     } else {
@@ -295,6 +299,7 @@ object TinyAsrEngineManager {
                     audioLevel = 0f,
                     languageCode = languageCode,
                     commitToTarget = commitToTarget,
+                    hinglishTransliterate = hinglishTransliterate,
                     sessionTranscript = sessionTranscript,
                 )
             }
@@ -367,6 +372,7 @@ object TinyAsrEngineManager {
         audioLevel: Float,
         languageCode: String,
         commitToTarget: Boolean,
+        hinglishTransliterate: Boolean,
         sessionTranscript: StringBuilder,
     ) {
         notifyEvents(json, audioLevel, languageCode)
@@ -378,7 +384,12 @@ object TinyAsrEngineManager {
                 if (obj.optString("type") == "commit") {
                     val words = obj.optJSONArray("words") ?: continue
                     for (j in 0 until words.length()) {
-                        val w = words.optJSONObject(j)?.optString("text").orEmpty()
+                        val rawWord = words.optJSONObject(j)?.optString("text").orEmpty()
+                        val w = if (hinglishTransliterate) {
+                            HinglishTransliterator.toHinglish(rawWord)
+                        } else {
+                            rawWord
+                        }
                         if (w.isEmpty()) continue
                         if (w == "\n" || w == "\n\n") {
                             deltaBuilder.append(w)
