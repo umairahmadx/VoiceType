@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Cohesive industrial-design palette ("Studio Paper" & "Console Obsidian")
-/// applied directly to predefined Material 3 widget themes so every button,
-/// chip, card, segmented control, navigation bar, and input behaves natively.
+/// Shared surfaces and action colors for both device themes.
 @immutable
 class StudioPalette extends ThemeExtension<StudioPalette> {
   const StudioPalette({
@@ -34,31 +32,31 @@ class StudioPalette extends ThemeExtension<StudioPalette> {
   final Color scopeGrid;
 
   static const light = StudioPalette(
-    canvas: Color(0xFFF6F5F1),
+    canvas: Color(0xFFF5F5F7),
     surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFEFEDE7),
-    hairline: Color(0xFFE2DFD7),
-    ink: Color(0xFF121210),
-    muted: Color(0xFF6E6B63),
-    vermilion: Color(0xFFE6482E),
-    vermilionSoft: Color(0xFFFBECE9),
-    sage: Color(0xFF1D7A5F),
-    sageSoft: Color(0xFFE7F3EE),
+    surfaceSubtle: Color(0xFFEAEAEE),
+    hairline: Color(0xFFE2E2E7),
+    ink: Color(0xFF18181C),
+    muted: Color(0xFF64646E),
+    vermilion: Color(0xFFC33C25),
+    vermilionSoft: Color(0xFFFCE5DF),
+    sage: Color(0xFF126E59),
+    sageSoft: Color(0xFFDEF3EA),
     scopeBg: Color(0xFF111110),
     scopeGrid: Color(0xFF242420),
   );
 
   static const dark = StudioPalette(
-    canvas: Color(0xFF0E0E0D),
-    surface: Color(0xFF161614),
-    surfaceSubtle: Color(0xFF1F1F1C),
-    hairline: Color(0xFF2B2A25),
-    ink: Color(0xFFF4F3EE),
-    muted: Color(0xFF969288),
-    vermilion: Color(0xFFFF5A3D),
-    vermilionSoft: Color(0xFF2E1A16),
-    sage: Color(0xFF34B88E),
-    sageSoft: Color(0xFF142620),
+    canvas: Color(0xFF101113),
+    surface: Color(0xFF1C1D21),
+    surfaceSubtle: Color(0xFF292B30),
+    hairline: Color(0xFF333439),
+    ink: Color(0xFFF6F6F7),
+    muted: Color(0xFFA6A8B0),
+    vermilion: Color(0xFFFF795E),
+    vermilionSoft: Color(0xFF412923),
+    sage: Color(0xFF74D8AE),
+    sageSoft: Color(0xFF1C3631),
     scopeBg: Color(0xFF070706),
     scopeGrid: Color(0xFF1D1D1A),
   );
@@ -163,10 +161,32 @@ class StudioTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'DM Sans',
+      fontFamilyFallback: const [
+        'Noto Sans Devanagari',
+        'Noto Sans Arabic',
+        'Noto Sans Telugu',
+        'Noto Sans',
+      ],
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: p.canvas,
       dividerColor: p.hairline,
+      dividerTheme: DividerThemeData(
+        color: p.hairline,
+        thickness: 0.7,
+        space: 1,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: p.muted.withValues(alpha: 0.5),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
       splashFactory: InkRipple.splashFactory,
       extensions: [p],
       appBarTheme: AppBarTheme(
@@ -181,97 +201,55 @@ class StudioTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: p.hairline),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: p.canvas,
         elevation: 0,
-        height: 68,
-        indicatorColor: p.ink,
+        height: 72,
         surfaceTintColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           return IconThemeData(
-            size: 21,
-            color: states.contains(WidgetState.selected) ? p.surface : p.muted,
+            size: 25,
+            color: states.contains(WidgetState.selected)
+                ? p.vermilion
+                : p.muted,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final on = states.contains(WidgetState.selected);
           return TextStyle(
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w800
-                : FontWeight.w600,
-            color: states.contains(WidgetState.selected) ? p.ink : p.muted,
+            fontFamily: 'DM Sans',
+            fontSize: 12.5,
+            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+            color: on ? p.vermilion : p.muted,
           );
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: p.canvas,
-        indicatorColor: p.ink,
-        selectedIconTheme: IconThemeData(color: p.surface),
+        indicatorColor: p.vermilionSoft,
+        selectedIconTheme: IconThemeData(color: p.vermilion),
         unselectedIconTheme: IconThemeData(color: p.muted),
         selectedLabelTextStyle: TextStyle(
-          color: p.ink,
+          color: p.vermilion,
           fontWeight: FontWeight.w700,
-          fontSize: 11.5,
         ),
-        unselectedLabelTextStyle: TextStyle(
-          color: p.muted,
-          fontWeight: FontWeight.w600,
-          fontSize: 11.5,
-        ),
-      ),
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: ButtonStyle(
-          elevation: const WidgetStatePropertyAll(0),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected)
-                ? p.ink
-                : p.surfaceSubtle;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected) ? p.surface : p.muted;
-          }),
-          side: WidgetStatePropertyAll(BorderSide(color: p.hairline)),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          textStyle: WidgetStatePropertyAll(
-            monoStyle.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
-          ),
-          visualDensity: VisualDensity.compact,
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: p.surface,
-        selectedColor: p.ink,
-        secondarySelectedColor: p.ink,
-        disabledColor: p.surfaceSubtle,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        side: BorderSide(color: p.hairline),
-        shape: const StadiumBorder(),
-        checkmarkColor: p.surface,
-        labelStyle: monoStyle.copyWith(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: p.ink,
-        ),
-        secondaryLabelStyle: monoStyle.copyWith(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: p.surface,
-        ),
+        unselectedLabelTextStyle: TextStyle(color: p.muted),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: p.ink,
-          foregroundColor: p.surface,
+          backgroundColor: p.vermilion,
+          foregroundColor: brightness == Brightness.dark
+              ? p.canvas
+              : Colors.white,
+          minimumSize: const Size(48, 52),
           elevation: 0,
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
       ),
@@ -279,7 +257,9 @@ class StudioTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: p.ink,
           side: BorderSide(color: p.hairline),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           textStyle: monoStyle.copyWith(
             fontSize: 11,
             fontWeight: FontWeight.w700,
@@ -290,18 +270,26 @@ class StudioTheme {
         isDense: true,
         filled: true,
         fillColor: p.surface,
-        hintStyle: TextStyle(color: p.muted, fontSize: 13),
+        hintStyle: TextStyle(
+          color: p.muted,
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.hairline),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.hairline),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.ink, width: 1.2),
+          borderSide: BorderSide(color: p.vermilion, width: 1.4),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -316,15 +304,14 @@ class StudioTheme {
               : p.surfaceSubtle;
         }),
         thumbColor: WidgetStateProperty.resolveWith((states) {
-          return states.contains(WidgetState.selected)
-              ? Colors.white
-              : p.muted;
+          return states.contains(WidgetState.selected) ? Colors.white : p.muted;
         }),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: p.ink,
+        activeTrackColor: p.vermilion,
         inactiveTrackColor: p.hairline,
         thumbColor: p.vermilion,
+        showValueIndicator: ShowValueIndicator.never,
         overlayColor: p.vermilion.withValues(alpha: 0.14),
         trackHeight: 2.5,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
@@ -362,9 +349,9 @@ class StudioTheme {
           fontWeight: FontWeight.w700,
           letterSpacing: -0.15,
         ),
-        bodyLarge: TextStyle(color: p.ink, fontSize: 15, height: 1.44),
-        bodyMedium: TextStyle(color: p.ink, fontSize: 14, height: 1.4),
-        bodySmall: TextStyle(color: p.muted, fontSize: 12, height: 1.35),
+        bodyLarge: TextStyle(color: p.ink, fontSize: 16, height: 1.45),
+        bodyMedium: TextStyle(color: p.ink, fontSize: 15, height: 1.4),
+        bodySmall: TextStyle(color: p.muted, fontSize: 13.5, height: 1.35),
         labelLarge: TextStyle(
           color: p.ink,
           fontSize: 13,
@@ -372,7 +359,7 @@ class StudioTheme {
         ),
         labelMedium: TextStyle(
           color: p.muted,
-          fontSize: 11.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
         labelSmall: TextStyle(

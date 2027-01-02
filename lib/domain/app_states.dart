@@ -158,7 +158,7 @@ class EngineSettings {
       autoDetectLanguage: autoDetectLanguage ?? this.autoDetectLanguage,
       useTinyPar: useTinyPar ?? this.useTinyPar,
       lowCpuMode: lowCpuMode ?? this.lowCpuMode,
-      beamWidth: beamWidth == 1 ? 1 : 4,
+      beamWidth: (beamWidth ?? this.beamWidth) == 1 ? 1 : 4,
       cpuThreads: (cpuThreads ?? this.cpuThreads).clamp(1, 4),
       contextBiasing: contextBiasing ?? this.contextBiasing,
       hinglishTransliterate:

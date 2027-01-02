@@ -34,6 +34,16 @@ class MainActivity : FlutterActivity() {
     private var pendingMicResult: MethodChannel.Result? = null
     private var pendingNotifResult: MethodChannel.Result? = null
 
+    override fun onStart() {
+        super.onStart()
+        FloatingMicService.setVoiceTypeVisible(true)
+    }
+
+    override fun onStop() {
+        FloatingMicService.setVoiceTypeVisible(false)
+        super.onStop()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 

@@ -51,6 +51,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        activeService = java.lang.ref.WeakReference(this)
         stopping = false
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
@@ -234,6 +235,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
                 return true
             }
         }.apply {
+            visibility = if (visibleActivities > 0) View.GONE else View.VISIBLE
             setImageResource(android.R.drawable.ic_btn_speak_now)
             setColorFilter(Color.WHITE)
             alpha = currentOpacity
@@ -510,6 +512,7 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
 
     override fun onDestroy() {
         isRunning = false
+        if (activeService?.get() === this) activeService = null
         TinyAsrEngineManager.removeListener(this)
         if (isAttached) {
             bubbleView?.let {
@@ -529,6 +532,17 @@ class FloatingMicService : Service(), TinyAsrEngineManager.Listener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        // Both activity lifecycle and window changes run on Android's main thread.
+        // Hiding the view keeps its position, service and active audio session intact.
+        private var activeService: java.lang.ref.WeakReference<FloatingMicService>? = null
+        private var visibleActivities = 0
+
+        fun setVoiceTypeVisible(visible: Boolean) {
+            visibleActivities = if (visible) visibleActivities + 1 else (visibleActivities - 1).coerceAtLeast(0)
+            activeService?.get()?.bubbleView?.visibility =
+                if (visibleActivities > 0) View.GONE else View.VISIBLE
+        }
+
         @Volatile
         var isRunning: Boolean = false
             private set
