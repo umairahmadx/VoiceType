@@ -153,7 +153,7 @@ class _FloatingBubbleSimulatorState
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: isListening ? s.vermilion : s.ink,
+          color: isListening ? s.vermilion : StudioPalette.dark.canvas,
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.2),
             width: 1.5,

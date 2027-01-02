@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/app_states.dart';
 import '../services/studio_haptics.dart';
 import '../theme/studio_theme.dart';
+import '../view_models/dictation_vm.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/permissions_vm.dart';
 import '../view_models/settings_vm.dart';
@@ -16,6 +17,9 @@ class SettingsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsVmProvider);
+    final listening = ref.watch(
+      dictationVmProvider.select((d) => d.isListening),
+    );
     final vm = ref.read(settingsVmProvider.notifier);
     final perms = ref.watch(permissionsVmProvider);
     final stage = ref.read(appStageVmProvider.notifier);
@@ -54,12 +58,16 @@ class SettingsView extends ConsumerWidget {
                   OptionRow(
                     Icons.translate_rounded,
                     'Hinglish',
-                    subtitle: 'Write Hindi in Latin letters',
+                    subtitle: listening
+                        ? 'Stop recording to change script'
+                        : 'Write Hindi in Latin letters',
                     value: settings.engine.hinglishTransliterate,
-                    onToggle: (v) {
-                      feedbackTick(ref);
-                      vm.setHinglishTransliterate(v);
-                    },
+                    onToggle: listening
+                        ? null
+                        : (v) {
+                            feedbackTick(ref);
+                            vm.setHinglishTransliterate(v);
+                          },
                   ),
                   OptionRow(
                     Icons.wrap_text_rounded,
@@ -87,12 +95,20 @@ class SettingsView extends ConsumerWidget {
                             : context.studio.muted,
                       ),
                     ),
-                    onTap: stage.openPermissions,
+                    onTap: () => openOutsideRecorder(
+                      ref,
+                      'permissions',
+                      stage.openPermissions,
+                    ),
                   ),
                   OptionRow(
                     Icons.play_circle_outline_rounded,
                     'Replay intro',
-                    onTap: stage.openOnboarding,
+                    onTap: () => openOutsideRecorder(
+                      ref,
+                      'the intro',
+                      stage.openOnboarding,
+                    ),
                   ),
                   OptionRow(
                     Icons.info_outline_rounded,

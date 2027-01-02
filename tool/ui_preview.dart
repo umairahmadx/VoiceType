@@ -100,6 +100,7 @@ class _DemoDictation extends DictationViewModel {
       state = DictationState(isListening: true, audioLevel: level);
     }
     state = DictationState(
+      transcriptLanguageCode: 'hi',
       committedText: _sample,
       committedWords: _words(_sample, 12.8),
       lastSessionDurationMs: 12865,

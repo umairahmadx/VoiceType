@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +25,7 @@ class _Installed extends PacksViewModel {
 class _Recorded extends DictationViewModel {
   @override
   DictationState build() => DictationState(
+    transcriptLanguageCode: 'hi',
     committedText: 'Kal ki meeting',
     lastSessionDurationMs: 2620,
     committedWords: [
@@ -77,11 +79,28 @@ void main() {
     await tap(t, find.text('SKIP'));
     expect(find.text('Transcript'), findsOneWidget);
     await tap(t, find.byTooltip('Permissions (0/4)'));
-    expect(find.text('PERMISSIONS'), findsOneWidget);
+    expect(find.text('Permissions'), findsOneWidget);
     expect(find.text('Mic'), findsOneWidget);
     expect(find.text('Keyboard'), findsOneWidget);
-    c.read(permissionsVmProvider.notifier).grantAllDemo();
-    await t.pumpAndSettle();
+    expect(find.text('Preview all enabled'), findsNothing);
+    const platform = MethodChannel('dev.voicetype/overlay');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final requests = <String>[];
+    messenger.setMockMethodCallHandler(platform, (call) async {
+      if (call.method != 'requestPermission') return null;
+      requests.add(call.arguments['permission'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(platform, null));
+    await tap(t, find.text('Mic'));
+    expect(requests, ['microphone']);
+    expect(c.read(permissionsVmProvider).microphone, isTrue);
+    expect(find.text('1 of 4 enabled'), findsOneWidget);
+    for (final name in ['Floating mic', 'Keyboard', 'Notifications']) {
+      await tap(t, find.text(name));
+    }
+    expect(requests, ['microphone', 'overlay', 'ime', 'notifications']);
+    expect(find.text('Switch keyboard'), findsOneWidget);
     expect(c.read(permissionsVmProvider).grantedCount, 4);
     await tap(t, find.byIcon(Icons.close_rounded));
     expect(find.text('Dictate'), findsOneWidget);
@@ -101,6 +120,8 @@ void main() {
     expect(find.text('RTL'), findsOneWidget);
     await tap(t, find.byKey(const ValueKey('ur')));
     expect(c.read(packsVmProvider).activeLanguageCode, 'ur');
+    final previous = t.widget<Text>(find.text('Kal ki meeting'));
+    expect(previous.textDirection, TextDirection.ltr);
     expect(find.text('Transcript'), findsOneWidget);
     await tap(t, find.text('Languages'));
     await tap(t, find.byTooltip('Filter languages'));
@@ -175,6 +196,56 @@ void main() {
     expect(c.read(dictationVmProvider).isListening, isFalse);
   });
 
+  testWidgets('Script changes stay locked during a recording on either tab', (
+    t,
+  ) async {
+    final c = await mount(t);
+    (c.read(dictationVmProvider.notifier) as _Recorded).record();
+    await t.pumpAndSettle();
+    await tap(t, find.text('Hinglish'));
+    expect(c.read(settingsVmProvider).engine.hinglishTransliterate, isFalse);
+    await tap(t, find.text('Settings'));
+    expect(find.text('Stop recording to change script'), findsOneWidget);
+    await tap(t, find.text('Hinglish'));
+    expect(c.read(settingsVmProvider).engine.hinglishTransliterate, isFalse);
+    await tap(t, find.text('Stop'));
+    await tap(t, find.text('Hinglish'));
+    expect(c.read(settingsVmProvider).engine.hinglishTransliterate, isTrue);
+  });
+
+  testWidgets('Leaving for permissions requires a choice and keeps the text', (
+    t,
+  ) async {
+    final c = await mount(t, size: const Size(320, 568));
+    final badge = find.byTooltip('Permissions (0/4)');
+    final size = t.getSize(badge);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+    (c.read(dictationVmProvider.notifier) as _Recorded).record();
+    await t.pumpAndSettle();
+    for (final button in [badge, find.byTooltip('Keyboard')]) {
+      await tap(t, button);
+      await tap(t, find.text('Cancel'));
+      expect(c.read(dictationVmProvider).isListening, isTrue);
+      expect(c.read(appStageVmProvider), AppStage.studio);
+    }
+    await tap(t, find.text('Settings'));
+    for (final name in ['Replay intro', 'Permissions']) {
+      final button = find.text(name);
+      await t.ensureVisible(button);
+      await t.pumpAndSettle();
+      await tap(t, button);
+      if (name == 'Replay intro') {
+        await tap(t, find.text('Cancel'));
+        expect(c.read(dictationVmProvider).isListening, isTrue);
+      }
+    }
+    await tap(t, find.text('Stop and continue'));
+    expect(c.read(dictationVmProvider).isListening, isFalse);
+    expect(c.read(dictationVmProvider).committedText, 'Kal ki meeting');
+    expect(c.read(appStageVmProvider), AppStage.permissions);
+  });
+
   for (final (size, scale) in [
     (const Size(320, 568), 1.0),
     (const Size(360, 720), 1.35),
@@ -189,6 +260,13 @@ void main() {
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
       }
+      c.read(appStageVmProvider.notifier).openPermissions();
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.byTooltip('Close'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(c.read(appStageVmProvider), AppStage.studio);
     });
   }
 }

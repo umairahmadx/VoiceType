@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/language_pack.dart';
+import '../../domain/tinyasr_catalog.dart';
 import '../theme/studio_theme.dart';
 import '../view_models/dictation_vm.dart';
 import 'studio_layout.dart';
@@ -69,13 +70,14 @@ class _TranscriptState extends ConsumerState<Transcript> {
   @override
   Widget build(BuildContext context) {
     final s = context.studio;
-    final (text, partial, live, count) = ref.watch(
+    final (text, partial, live, count, recordedCode) = ref.watch(
       dictationVmProvider.select(
         (d) => (
           d.committedText,
           d.partialText,
           d.isListening,
           d.committedWords.length,
+          d.transcriptLanguageCode,
         ),
       ),
     );
@@ -95,7 +97,10 @@ class _TranscriptState extends ConsumerState<Transcript> {
     final compact =
         MediaQuery.textScalerOf(context).scale(16) > 20 ||
         MediaQuery.sizeOf(context).width < 340;
-    final direction = widget.lang.isRtl ? TextDirection.rtl : TextDirection.ltr;
+    final rtl = !empty && recordedCode != null
+        ? TinyAsrCatalog.languageByCode(recordedCode).isRtl
+        : widget.lang.isRtl;
+    final direction = rtl ? TextDirection.rtl : TextDirection.ltr;
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Padding(
@@ -162,7 +167,7 @@ class _TranscriptState extends ConsumerState<Transcript> {
                             ),
                             const SizedBox(height: 6),
                             Align(
-                              alignment: widget.lang.isRtl
+                              alignment: rtl
                                   ? Alignment.centerRight
                                   : Alignment.centerLeft,
                               child: Text(

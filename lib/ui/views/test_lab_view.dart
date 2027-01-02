@@ -106,14 +106,17 @@ class _Privacy extends ConsumerWidget {
       message: 'Permissions ($count/4)',
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          feedbackTick(ref);
-          ref.read(appStageVmProvider.notifier).openPermissions();
-        },
-        child: Padding(
+        onTap: () => openOutsideRecorder(
+          ref,
+          'permissions',
+          ref.read(appStageVmProvider.notifier).openPermissions,
+        ),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 native

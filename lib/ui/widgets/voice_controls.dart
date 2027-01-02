@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/app_states.dart';
 import '../services/studio_haptics.dart';
 import '../theme/studio_theme.dart';
+import '../view_models/dictation_vm.dart';
 import '../view_models/navigation_vm.dart';
 import '../view_models/overlay_vm.dart';
 import '../view_models/permissions_vm.dart';
@@ -17,19 +18,43 @@ void feedbackTick(WidgetRef ref) {
   StudioHaptics.tick(enabled: ref.read(settingsVmProvider).hapticsEnabled);
 }
 
-Future<void> switchKeyboard(WidgetRef ref) async {
+/// Keep a stop action available until the user agrees to leave the recorder.
+Future<void> openOutsideRecorder(
+  WidgetRef ref,
+  String destination,
+  FutureOr<void> Function() open,
+) async {
   feedbackTick(ref);
-  if (!ref.read(overlayRepositoryProvider).supportsSystemOverlay) {
-    ref.read(appStageVmProvider.notifier).openPermissions();
-    return;
+  if (ref.read(dictationVmProvider).isListening) {
+    final context = ref.context;
+    final agreed = await confirmAction(
+      context,
+      title: 'Stop recording?',
+      body:
+          'Opening $destination will stop this recording. Your transcript will stay available.',
+      action: 'Stop and continue',
+    );
+    if (!context.mounted || !agreed) return;
+    if (ref.read(dictationVmProvider).isListening) {
+      ref.read(dictationVmProvider.notifier).stop();
+    }
   }
-  final model = ref.read(permissionsVmProvider.notifier);
-  if (ref.read(permissionsVmProvider).ime) {
-    await model.openImePicker();
-  } else {
-    await model.request(PermissionKey.ime);
-  }
+  await open();
 }
+
+Future<void> switchKeyboard(WidgetRef ref) =>
+    openOutsideRecorder(ref, 'keyboard settings', () async {
+      if (!ref.read(overlayRepositoryProvider).supportsSystemOverlay) {
+        ref.read(appStageVmProvider.notifier).openPermissions();
+        return;
+      }
+      final model = ref.read(permissionsVmProvider.notifier);
+      if (ref.read(permissionsVmProvider).ime) {
+        await model.openImePicker();
+      } else {
+        await model.request(PermissionKey.ime);
+      }
+    });
 
 /// Used both in Settings and in the recorder's quick controls.
 class VoiceTools extends ConsumerWidget {
