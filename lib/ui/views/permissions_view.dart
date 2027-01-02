@@ -8,208 +8,138 @@ import '../view_models/navigation_vm.dart';
 import '../view_models/permissions_vm.dart';
 import '../view_models/providers.dart';
 import '../view_models/settings_vm.dart';
-import '../widgets/studio_components.dart';
+import '../widgets/studio_layout.dart';
 
-/// Compact 2x2 visual permissions dashboard (accessed on demand via shield
-/// button or Settings — never blocks onboarding).
+/// Each permission is optional until the user starts its associated feature.
 class PermissionsView extends ConsumerWidget {
   const PermissionsView({super.key});
 
   static const _items = [
-    (PermissionKey.microphone, Icons.mic_rounded, 'Mic'),
-    (PermissionKey.overlay, Icons.layers_rounded, 'Overlay'),
-    (PermissionKey.ime, Icons.keyboard_rounded, 'Keyboard'),
-    (PermissionKey.notifications, Icons.notifications_rounded, 'Alerts'),
+    (
+      PermissionKey.microphone,
+      Icons.mic_none_rounded,
+      'Mic',
+      'Turn speech into text',
+    ),
+    (
+      PermissionKey.overlay,
+      Icons.picture_in_picture_alt_rounded,
+      'Floating mic',
+      'Show the mic over other apps',
+    ),
+    (
+      PermissionKey.ime,
+      Icons.keyboard_outlined,
+      'Keyboard',
+      'Dictate into a text field',
+    ),
+    (
+      PermissionKey.notifications,
+      Icons.notifications_none_rounded,
+      'Notifications',
+      'Show floating mic status',
+    ),
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = context.studio;
     final perms = ref.watch(permissionsVmProvider);
-    final supportsOverlay =
-        ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
-    final haptics = ref.watch(settingsVmProvider.select((v) => v.hapticsEnabled));
+    final model = ref.read(permissionsVmProvider.notifier);
+    final android = ref.watch(overlayRepositoryProvider).supportsSystemOverlay;
+    final haptics = ref.watch(
+      settingsVmProvider.select((v) => v.hapticsEnabled),
+    );
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+    void close() {
+      StudioHaptics.tick(enabled: haptics);
+      ref.read(appStageVmProvider.notifier).completePermissions();
+    }
+
+    Future<void> request(PermissionKey key) async {
+      StudioHaptics.tick(enabled: haptics);
+      final granted = await model.request(key);
+      if (granted && context.mounted) StudioHaptics.success(enabled: haptics);
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) close();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: StudioPage(
+            width: 520,
             child: Column(
               children: [
-                StudioHeaderBar(
-                  indexLabel: 'OS',
-                  title: 'Permissions',
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${perms.grantedCount}/4',
-                        style: StudioTheme.monoStyle.copyWith(
-                          color: perms.allCoreGranted ? s.sage : s.muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: 'Close',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          StudioHaptics.tick(enabled: haptics);
-                          ref
-                              .read(appStageVmProvider.notifier)
-                              .completePermissions();
-                        },
-                        icon: const Icon(Icons.close_rounded, size: 19),
-                      ),
-                    ],
+                PageTitle(
+                  'Permissions',
+                  trailing: IconButton(
+                    tooltip: 'Close',
+                    onPressed: close,
+                    icon: const Icon(Icons.close_rounded),
                   ),
                 ),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                     children: [
-                      Card(
-                        child: AspectRatio(
-                          aspectRatio: 16 / 6.5,
-                          child: Image.asset(
-                            'assets/images/hero_permissions_switch.jpg',
-                            fit: BoxFit.cover,
+                      SectionHeading('${perms.grantedCount} of 4 enabled'),
+                      RowGroup([
+                        for (final (key, icon, label, purpose) in _items)
+                          OptionRow(
+                            icon,
+                            label,
+                            subtitle: purpose,
+                            accessory: perms.isGranted(key)
+                                ? Icon(
+                                    Icons.check_circle_rounded,
+                                    semanticLabel: 'Enabled',
+                                    color: s.sage,
+                                  )
+                                : Text(
+                                    'Allow',
+                                    style: TextStyle(
+                                      color: s.vermilion,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                            onTap: perms.isGranted(key)
+                                ? null
+                                : () => request(key),
                           ),
-                        ),
-                      ),
+                      ]),
                       const SizedBox(height: 16),
-                      StudioGroupLabel(
-                        text: 'System Switches',
-                        trailing: !supportsOverlay
-                            ? TextButton(
-                                onPressed: () {
-                                  StudioHaptics.success(enabled: haptics);
-                                  ref
-                                      .read(permissionsVmProvider.notifier)
-                                      .grantAllDemo();
-                                },
-                                child: const Text('ALLOW ALL'),
-                              )
-                            : null,
+                      Text(
+                        android
+                            ? 'Enable only the features you use. You can revoke access in Android settings.'
+                            : 'Preview permissions here. No device settings will change.',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      GridView.count(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 1.18,
-                        children: [
-                          for (final (key, icon, label) in _items)
-                            _PermissionTile(
-                              icon: icon,
-                              label: label,
-                              granted: perms.isGranted(key),
-                              onTap: () async {
-                                StudioHaptics.tick(enabled: haptics);
-                                final ok = await ref
-                                    .read(permissionsVmProvider.notifier)
-                                    .request(key);
-                                if (ok) {
-                                  StudioHaptics.success(enabled: haptics);
-                                }
-                              },
-                            ),
-                        ],
-                      ),
-                      if (supportsOverlay && perms.ime) ...[
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: 46,
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              StudioHaptics.tick(enabled: haptics);
-                              ref
-                                  .read(permissionsVmProvider.notifier)
-                                  .openImePicker();
-                            },
-                            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                            label: const Text('SWITCH KEYBOARD'),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        height: 50,
-                        child: FilledButton.icon(
+                      const SizedBox(height: 18),
+                      if (android && perms.ime)
+                        OutlinedButton.icon(
+                          onPressed: model.openImePicker,
+                          icon: const Icon(Icons.keyboard_outlined),
+                          label: const Text('Switch keyboard'),
+                        )
+                      else if (!android && perms.grantedCount < 4)
+                        OutlinedButton(
                           onPressed: () {
-                            StudioHaptics.tick(enabled: haptics);
-                            ref
-                                .read(appStageVmProvider.notifier)
-                                .completePermissions();
+                            StudioHaptics.success(enabled: haptics);
+                            model.grantAllDemo();
                           },
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: const Text('Done'),
+                          child: const Text('Preview all enabled'),
                         ),
-                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(onPressed: close, child: const Text('Done')),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PermissionTile extends StatelessWidget {
-  const _PermissionTile({
-    required this.icon,
-    required this.label,
-    required this.granted,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool granted;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.studio;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: granted ? s.sage.withValues(alpha: 0.45) : s.hairline,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 22, color: granted ? s.sage : s.ink),
-                  const Spacer(),
-                  TallyDot(color: granted ? s.sage : s.hairline, size: 8),
-                ],
-              ),
-              const Spacer(),
-              Text(label, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text(
-                granted ? 'ON' : 'TAP TO ENABLE',
-                style: StudioTheme.monoStyle.copyWith(
-                  color: granted ? s.sage : s.vermilion,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -282,6 +282,7 @@ class DictationViewModel extends Notifier<DictationState> {
       audioLevel: update.audioLevel,
       committedWords: committedWords,
       partialWords: partialWords,
+      transcriptLanguageCode: state.transcriptLanguageCode ?? language.code,
       committedText: committedText,
       partialText: partialText,
       lastEouEvent: lastEou,

@@ -61,8 +61,15 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Nano Banana industrial-design hero artwork
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans_400Regular.ttf
+        - asset: assets/fonts/DMSans_700Bold.ttf
+          weight: 700
+
   assets:
+    - assets/fonts/OFL.txt
     - assets/images/
 
   # An image asset can refer to one or more resolution-specific "variants", see

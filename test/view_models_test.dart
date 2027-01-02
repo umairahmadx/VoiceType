@@ -350,6 +350,7 @@ void main() {
 
       final state = container.read(dictationVmProvider);
       expect(state.committedText, 'Real audio.');
+      expect(state.transcriptLanguageCode, 'en');
       expect(state.audioLevel, closeTo(0.72, 0.001));
 
       platform.eventsController.add(

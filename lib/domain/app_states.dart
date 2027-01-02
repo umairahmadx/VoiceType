@@ -158,7 +158,7 @@ class EngineSettings {
       autoDetectLanguage: autoDetectLanguage ?? this.autoDetectLanguage,
       useTinyPar: useTinyPar ?? this.useTinyPar,
       lowCpuMode: lowCpuMode ?? this.lowCpuMode,
-      beamWidth: beamWidth == 1 ? 1 : 4,
+      beamWidth: (beamWidth ?? this.beamWidth) == 1 ? 1 : 4,
       cpuThreads: (cpuThreads ?? this.cpuThreads).clamp(1, 4),
       contextBiasing: contextBiasing ?? this.contextBiasing,
       hinglishTransliterate:
@@ -240,6 +240,7 @@ class DictationState {
     this.audioLevel = 0.0,
     this.committedWords = const [],
     this.partialWords = const [],
+    this.transcriptLanguageCode,
     this.committedText = '',
     this.partialText = '',
     this.lastEouEvent,
@@ -254,6 +255,8 @@ class DictationState {
   final double audioLevel;
   final List<WordTimestamp> committedWords;
   final List<WordTimestamp> partialWords;
+  // The next language selection must not change the previous recording.
+  final String? transcriptLanguageCode;
   final String committedText;
   final String partialText;
   final TinyAsrEouEvent? lastEouEvent;
@@ -268,6 +271,7 @@ class DictationState {
     double? audioLevel,
     List<WordTimestamp>? committedWords,
     List<WordTimestamp>? partialWords,
+    String? transcriptLanguageCode,
     String? committedText,
     String? partialText,
     TinyAsrEouEvent? lastEouEvent,
@@ -286,6 +290,7 @@ class DictationState {
       audioLevel: audioLevel ?? this.audioLevel,
       committedWords: committedWords ?? this.committedWords,
       partialWords: partialWords ?? this.partialWords,
+      transcriptLanguageCode: transcriptLanguageCode ?? this.transcriptLanguageCode,
       committedText: committedText ?? this.committedText,
       partialText: partialText ?? this.partialText,
       lastEouEvent: clearEou ? null : (lastEouEvent ?? this.lastEouEvent),
